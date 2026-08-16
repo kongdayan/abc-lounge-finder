@@ -17,6 +17,8 @@
     "dev": "vite --host 0.0.0.0",
     "build": "tsc && vite build",
     "preview": "vite preview --host 0.0.0.0",
+    "check-data": "python3 scripts/update-lounges.py --check",
+    "update-data": "python3 scripts/update-lounges.py",
     "deploy": "npm run build && wrangler pages deploy dist --project-name abc-lounge-finder"
   },
   "dependencies": {

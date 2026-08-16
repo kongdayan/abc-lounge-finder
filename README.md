@@ -24,6 +24,27 @@
 public/lounges.json
 ```
 
+`public/lounges.meta.json` 记录最近一次成功更新的入口页、附件 URL、工作表、记录数和内容哈希。
+
+### 更新数据
+
+仓库内的维护器定义位于 `.codex/agents/abc-lounge-maintainer.md`。它从农行公开活动页自动发现 Excel 附件，并在表头、必填字段、机场代码与最低记录数都通过校验后，才原子更新静态数据。
+
+先做只读检查：
+
+```bash
+npm run check-data
+```
+
+发现更新（退出码为 `2`）后写入数据：
+
+```bash
+npm run update-data
+npm run build
+```
+
+下载、格式或校验失败时，维护器会退出且不会覆盖现有数据。默认来源为农行的“指定高端产品专享境外机场贵宾厅”页面；以页面所链接的最新 `.xlsx` 为准。
+
 ## 开发
 
 安装依赖：
