@@ -1,10 +1,11 @@
 /* 农行贵宾厅查询 Service Worker
  * 策略：
- *  - 页面导航：network-first，离线时回退到上次缓存的页面
- *  - lounges.json 数据：network-first，保证数据更新尽快生效，离线用缓存
+ *  - 页面导航：network-first（4 秒超时），离线/弱网时回退到上次缓存的页面
+ *  - lounges.json 数据：network-first（4 秒超时），保证数据更新尽快生效，机场弱网/离线用缓存
  *  - 其余静态资源（js/css/svg）：cache-first + 后台更新
  */
-const CACHE = "abc-lounge-v1";
+const CACHE = "abc-lounge-v2";
+const NETWORK_TIMEOUT_MS = 4000;
 
 self.addEventListener("install", (event) => {
   event.waitUntil(
@@ -26,9 +27,26 @@ self.addEventListener("activate", (event) => {
   );
 });
 
+/** fetch 超时包装：机场公共 WiFi 常见“连着但极慢”，超时后尽快回退缓存而不是干等 */
+function fetchWithTimeout(request) {
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error("network timeout")), NETWORK_TIMEOUT_MS);
+    fetch(request).then(
+      (response) => {
+        clearTimeout(timer);
+        resolve(response);
+      },
+      (error) => {
+        clearTimeout(timer);
+        reject(error);
+      },
+    );
+  });
+}
+
 async function networkFirst(request, fallbackCacheMatch) {
   try {
-    const response = await fetch(request);
+    const response = await fetchWithTimeout(request);
     if (response.ok) {
       const cache = await caches.open(CACHE);
       cache.put(request, response.clone());
@@ -78,7 +96,7 @@ self.addEventListener("fetch", (event) => {
     return;
   }
 
-  if (url.pathname === "/lounges.json") {
+  if (url.pathname === "/lounges.json" || url.pathname === "/lounges.meta.json") {
     event.respondWith(networkFirst(request));
     return;
   }

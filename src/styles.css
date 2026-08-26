@@ -897,3 +897,51 @@ mark {
   background: #eef2ee;
   font-size: 13px;
 }
+
+/* ===== 页脚：数据时效 + 来源 + 免责声明 ===== */
+.site-footer {
+  flex-shrink: 0;
+  margin-top: 14px;
+  padding: 12px 4px 0;
+  border-top: 1px solid #d9dfd9;
+  color: #64706b;
+  font-size: 12.5px;
+  line-height: 1.7;
+}
+
+.site-footer p {
+  margin: 2px 0;
+}
+
+.site-footer a {
+  color: #14583a;
+  font-weight: 600;
+}
+
+/* ===== 键盘可见焦点环（此前完全缺失） ===== */
+:focus-visible {
+  outline: 2px solid #2f7051;
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+
+/* ===== 反馈提交成功提示 ===== */
+.dialog-note.success {
+  color: #14583a;
+  font-weight: 600;
+}
+
+.dialog-note.error a {
+  color: #d64550;
+  font-weight: 600;
+}
+
+/* ===== 尊重系统“减少动态效果”设置 ===== */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+  }
+}

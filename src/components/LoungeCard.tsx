@@ -8,8 +8,8 @@ type LoungeCardProps = {
   query: string;
   expanded: boolean;
   favorite: boolean;
-  onToggleExpand: (id: number) => void;
-  onToggleFavorite: (id: number) => void;
+  onToggleExpand: (id: string) => void;
+  onToggleFavorite: (id: string) => void;
 };
 
 /** 单条贵宾厅卡片：点击在卡片下方内联展开详情，右侧可收藏 */

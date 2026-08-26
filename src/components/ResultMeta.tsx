@@ -24,7 +24,7 @@ export function ResultMeta({
 }: ResultMetaProps) {
   return (
     <div className="result-meta">
-      <span>
+      <span aria-live="polite" aria-atomic="true">
         找到 <strong>{resultCount}</strong> 条结果
         <em className={`fav-note ${favoritesOnly ? "visible" : ""}`}>仅看收藏</em>
       </span>

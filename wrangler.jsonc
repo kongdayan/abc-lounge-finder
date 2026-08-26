@@ -2,4 +2,11 @@
   "name": "abc-lounge-finder",
   "pages_build_output_dir": "./dist",
   "compatibility_date": "2026-07-07",
+  // 意见反馈存储（functions/api/feedback.ts 使用）
+  "kv_namespaces": [
+    {
+      "binding": "FEEDBACK",
+      "id": "30e256df9cf84b6b9e3407842e42966b",
+    },
+  ],
 }

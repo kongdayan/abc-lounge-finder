@@ -66,7 +66,8 @@ def records_from(rows: list[list[str]]) -> list[dict[str, object]]:
         fingerprint = tuple(values)
         if fingerprint in fingerprints: raise ValueError(f"Row {source_row} duplicates a previous lounge exactly")
         fingerprints.add(fingerprint)
-        record = dict(zip(FIELDS, values)); record["id"] = len(records) + 1; record["searchText"] = " ".join(values).lower(); records.append(record)
+        digest = hashlib.sha256("\x1f".join(values).encode("utf-8")).hexdigest()
+        record = dict(zip(FIELDS, values)); record["id"] = digest[:12]; record["searchText"] = " ".join(values).lower(); records.append(record)
     if len(records) < 100: raise ValueError(f"Only {len(records)} lounge records were found; refusing to publish")
     return records
 

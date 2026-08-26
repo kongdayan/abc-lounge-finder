@@ -52,3 +52,36 @@ export function matchesFilter(item: Lounge, key: FilterKey, value: string) {
   }
   return item[key] === value;
 }
+
+/** 清除数据中已不存在的筛选值（数据更新后，旧分享链接可能残留失效值），并级联清除依赖项。
+ *  code 为自由输入，不做校验。 */
+export function validateFilters(
+  current: Record<FilterKey, string>,
+  lounges: Lounge[],
+): Record<FilterKey, string> {
+  const valid = (key: FilterKey) => new Set(getOptions(key, lounges));
+  const next = { ...current };
+  let changed = false;
+  const clear = (key: FilterKey) => {
+    if (next[key]) {
+      next[key] = "";
+      changed = true;
+    }
+  };
+  if (next.continent && !valid("continent").has(next.continent)) {
+    clear("continent");
+    clear("country");
+    clear("city");
+  } else if (next.country && !valid("country").has(next.country)) {
+    clear("country");
+    clear("city");
+  }
+  if (next.city && !valid("city").has(next.city)) clear("city");
+  if (next.departureType && !valid("departureType").has(next.departureType)) {
+    clear("departureType");
+  }
+  if (next.securityType && !valid("securityType").has(next.securityType)) {
+    clear("securityType");
+  }
+  return changed ? next : current;
+}

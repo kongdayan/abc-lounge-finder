@@ -13,10 +13,10 @@ type LoungeListProps = {
   hasData: boolean;
   favoritesOnly: boolean;
   query: string;
-  expandedIds: Set<number>;
-  favoriteIds: Set<number>;
-  onToggleExpand: (id: number) => void;
-  onToggleFavorite: (id: number) => void;
+  expandedIds: Set<string>;
+  favoriteIds: Set<string>;
+  onToggleExpand: (id: string) => void;
+  onToggleFavorite: (id: string) => void;
   onShowMore: () => void;
 };
 

@@ -1,18 +1,32 @@
 import { FAVORITES_KEY } from "./constants";
 
-export function loadFavorites(): Set<number> {
+type RawFavorites = unknown[];
+
+function readRaw(): RawFavorites {
   try {
     const raw = localStorage.getItem(FAVORITES_KEY);
-    if (!raw) return new Set();
+    if (!raw) return [];
     const parsed: unknown = JSON.parse(raw);
-    if (!Array.isArray(parsed)) return new Set();
-    return new Set(parsed.filter((value): value is number => typeof value === "number"));
+    return Array.isArray(parsed) ? parsed : [];
   } catch {
-    return new Set();
+    return [];
   }
 }
 
-export function saveFavorites(ids: Set<number>) {
+/** 读取当前格式（内容指纹字符串）的收藏 */
+export function loadFavorites(): Set<string> {
+  return new Set(readRaw().filter((value): value is string => typeof value === "string"));
+}
+
+/** 读取旧版格式的数字收藏（早期版本用自增行号做 id）。
+ *  数据未发生行序变化时，数字 n 对应数据中第 n 条记录，可在加载数据后迁移。 */
+export function loadLegacyNumericIds(): number[] {
+  return readRaw().filter(
+    (value): value is number => typeof value === "number" && Number.isInteger(value) && value > 0,
+  );
+}
+
+export function saveFavorites(ids: Set<string>) {
   try {
     localStorage.setItem(FAVORITES_KEY, JSON.stringify(Array.from(ids)));
   } catch {
@@ -20,7 +34,7 @@ export function saveFavorites(ids: Set<number>) {
   }
 }
 
-export function toggleInSet(set: Set<number>, id: number): Set<number> {
+export function toggleInSet(set: Set<string>, id: string): Set<string> {
   const next = new Set(set);
   if (next.has(id)) next.delete(id);
   else next.add(id);

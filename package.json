@@ -22,15 +22,14 @@
     "preview": "vite preview --host 0.0.0.0",
     "check-data": "python3 scripts/update-lounges.py --check",
     "update-data": "python3 scripts/update-lounges.py",
-    "deploy": "npm run build && wrangler pages deploy dist --project-name abc-lounge-finder"
+    "deploy": "npm run build && wrangler pages deploy dist --project-name abc-lounge-finder",
+    "test": "vitest run"
   },
   "dependencies": {
-    "@vitejs/plugin-react": "^5.0.0",
     "lucide-react": "^0.468.0",
+    "pinyin-pro": "^3.29.3",
     "react": "^19.0.0",
-    "react-dom": "^19.0.0",
-    "typescript": "^5.8.0",
-    "vite": "^7.0.0"
+    "react-dom": "^19.0.0"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
@@ -43,6 +42,10 @@
     "globals": "^17.11.0",
     "prettier": "^3.9.6",
     "typescript-eslint": "^8.68.0",
-    "wrangler": "^4.0.0"
+    "vitest": "^4.1.11",
+    "wrangler": "^4.0.0",
+    "vite": "^7.0.0",
+    "typescript": "^5.8.0",
+    "@vitejs/plugin-react": "^5.0.0"
   }
 }

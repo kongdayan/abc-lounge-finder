@@ -1,10 +1,19 @@
-import { useEffect, useMemo, useState } from "react";
-import type { FilterKey, Lounge } from "./types";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import type { FilterKey, Lounge, LoungesMeta } from "./types";
 import { PAGE_SIZE } from "./lib/constants";
-import { emptyFilters, filterKeys, getOptions, matchesFilter, selectKeys } from "./lib/filters";
-import { loadFavorites, saveFavorites, toggleInSet } from "./lib/favorites";
+import {
+  emptyFilters,
+  filterKeys,
+  getOptions,
+  matchesFilter,
+  selectKeys,
+  validateFilters,
+} from "./lib/filters";
+import { loadFavorites, loadLegacyNumericIds, saveFavorites, toggleInSet } from "./lib/favorites";
+import { buildPinyinIndex, matchPinyin, type PinyinIndex } from "./lib/pinyin-index";
 import { readInitialState, writeStateToUrl } from "./lib/url-state";
 import { FeedbackDialog } from "./components/FeedbackDialog";
+import { Footer } from "./components/Footer";
 import { LoungeList } from "./components/LoungeList";
 import { ReleaseNotesDialog } from "./components/ReleaseNotesDialog";
 import { SearchPanel } from "./components/SearchPanel";
@@ -12,43 +21,77 @@ import { TopBar } from "./components/TopBar";
 
 type DialogName = "none" | "feedback" | "releases";
 
+/** 旧版数字收藏（id 即行号）迁移为内容指纹，必须在行序尚未变化的当前数据上映射 */
+function migrateLegacyFavorites(
+  items: Lounge[],
+  current: Set<string>,
+  legacy: readonly number[],
+): Set<string> {
+  if (legacy.length === 0) return current;
+  const next = new Set(current);
+  legacy.forEach((rowNumber) => {
+    const item = items[rowNumber - 1];
+    if (item) next.add(item.id);
+  });
+  return next;
+}
+
 export function App() {
   const [initial] = useState(readInitialState);
   const [lounges, setLounges] = useState<Lounge[]>([]);
+  const [meta, setMeta] = useState<LoungesMeta | null>(null);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState("");
   const [reloadKey, setReloadKey] = useState(0);
   const [query, setQuery] = useState(initial.query);
   const [filters, setFilters] = useState<Record<FilterKey, string>>(initial.filters);
   const [favoritesOnly, setFavoritesOnly] = useState(false);
-  const [favoriteIds, setFavoriteIds] = useState<Set<number>>(loadFavorites);
-  const [expandedIds, setExpandedIds] = useState<Set<number>>(new Set());
+  const [favoriteIds, setFavoriteIds] = useState<Set<string>>(loadFavorites);
+  // 必须在首轮渲染时读取：数据尚未返回前不能让持久化 effect 覆盖旧的数字收藏。
+  const [legacyFavoriteIds] = useState(loadLegacyNumericIds);
+  const [expandedIds, setExpandedIds] = useState<Set<string>>(new Set());
   const [visibleCount, setVisibleCount] = useState(PAGE_SIZE);
   const [dialog, setDialog] = useState<DialogName>("none");
+  const [pinyinIndex, setPinyinIndex] = useState<PinyinIndex | null>(null);
+
+  /** 拉取数据与元信息；完成后迁移旧收藏、校验分享链接里的筛选值 */
+  const loadData = useCallback(
+    (controller: { cancelled: boolean }) => {
+      const base = import.meta.env.BASE_URL;
+      Promise.all([
+        fetch(`${base}lounges.json`).then((response) => {
+          if (!response.ok) throw new Error(`HTTP ${response.status}`);
+          return response.json() as Promise<Lounge[]>;
+        }),
+        // 元信息只用于展示数据时效，拉取失败不影响主流程
+        fetch(`${base}lounges.meta.json`)
+          .then((response) => (response.ok ? (response.json() as Promise<LoungesMeta>) : null))
+          .catch(() => null),
+      ])
+        .then(([items, metaInfo]) => {
+          if (controller.cancelled) return;
+          setLounges(items);
+          setMeta(metaInfo);
+          setFavoriteIds((current) => migrateLegacyFavorites(items, current, legacyFavoriteIds));
+          setFilters((current) => validateFilters(current, items));
+          setLoading(false);
+        })
+        .catch(() => {
+          if (controller.cancelled) return;
+          setLoadError("数据加载失败，请稍后重试。");
+          setLoading(false);
+        });
+    },
+    [legacyFavoriteIds],
+  );
 
   useEffect(() => {
-    let alive = true;
-
-    fetch("/lounges.json")
-      .then((response) => {
-        if (!response.ok) throw new Error(`HTTP ${response.status}`);
-        return response.json() as Promise<Lounge[]>;
-      })
-      .then((items) => {
-        if (!alive) return;
-        setLounges(items);
-        setLoading(false);
-      })
-      .catch(() => {
-        if (!alive) return;
-        setLoadError("数据加载失败，请稍后重试。");
-        setLoading(false);
-      });
-
+    const controller = { cancelled: false };
+    loadData(controller);
     return () => {
-      alive = false;
+      controller.cancelled = true;
     };
-  }, [reloadKey]);
+  }, [reloadKey, loadData]);
 
   // URL 与查询状态双向同步：筛选/搜索变化写回 URL，便于分享链接
   useEffect(() => {
@@ -57,13 +100,37 @@ export function App() {
 
   // 收藏持久化到本地（个人设备，不随 URL 分享）
   useEffect(() => {
+    // 旧版数字收藏需要等数据返回、完成映射后才能覆盖 localStorage。
+    if (loading) return;
     saveFavorites(favoriteIds);
-  }, [favoriteIds]);
+  }, [favoriteIds, loading]);
+
+  // 数据就绪后后台异步构建拼音索引（动态分包，不影响首屏；失败则静默降级）
+  useEffect(() => {
+    if (loading || loadError || lounges.length === 0) return;
+    let cancelled = false;
+    const timer = window.setTimeout(() => {
+      buildPinyinIndex(lounges)
+        .then((index) => {
+          if (!cancelled) setPinyinIndex(index);
+        })
+        .catch(() => {
+          // 拼音仅为搜索增强，构建失败时保持原有中英文搜索能力
+        });
+    }, 300);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [loading, loadError, lounges]);
 
   const normalizedQuery = query.trim().toLowerCase();
   const filtered = useMemo(() => {
     return lounges.filter((item) => {
-      const textMatch = !normalizedQuery || item.searchText.includes(normalizedQuery);
+      const textMatch =
+        !normalizedQuery ||
+        item.searchText.includes(normalizedQuery) ||
+        (pinyinIndex !== null && matchPinyin(pinyinIndex, item.id, normalizedQuery));
       const favoriteMatch = !favoritesOnly || favoriteIds.has(item.id);
       return (
         textMatch &&
@@ -71,7 +138,7 @@ export function App() {
         filterKeys.every((key) => matchesFilter(item, key, filters[key]))
       );
     });
-  }, [filters, lounges, normalizedQuery, favoritesOnly, favoriteIds]);
+  }, [filters, lounges, normalizedQuery, favoritesOnly, favoriteIds, pinyinIndex]);
 
   const options = useMemo(() => {
     const acc: Record<FilterKey, string[]> = {
@@ -131,11 +198,11 @@ export function App() {
     setVisibleCount(PAGE_SIZE);
   }
 
-  function toggleExpand(id: number) {
+  function toggleExpand(id: string) {
     setExpandedIds((current) => toggleInSet(current, id));
   }
 
-  function toggleFavorite(id: number) {
+  function toggleFavorite(id: string) {
     setFavoriteIds((current) => toggleInSet(current, id));
   }
 
@@ -190,6 +257,7 @@ export function App() {
           onShowMore={() => setVisibleCount((count) => count + PAGE_SIZE)}
         />
       </section>
+      <Footer meta={meta} />
       <FeedbackDialog open={dialog === "feedback"} onClose={() => setDialog("none")} />
       <ReleaseNotesDialog open={dialog === "releases"} onClose={() => setDialog("none")} />
     </main>

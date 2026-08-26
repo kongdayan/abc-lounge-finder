@@ -2,6 +2,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import { BookOpen, X } from "lucide-react";
 import { fetchReleases, type ReleaseInfo } from "../lib/github";
 import { useEscape } from "../lib/useEscape";
+import { useFocusTrap } from "../lib/useFocusTrap";
 
 type ReleaseNotesDialogProps = {
   open: boolean;
@@ -106,6 +107,7 @@ function formatDate(iso: string) {
 export function ReleaseNotesDialog({ open, onClose }: ReleaseNotesDialogProps) {
   const [result, setResult] = useState<FetchResult | null>(null);
   const [prevOpen, setPrevOpen] = useState(open);
+  const dialogRef = useFocusTrap<HTMLDivElement>(open);
 
   useEscape(open, onClose);
 
@@ -135,6 +137,7 @@ export function ReleaseNotesDialog({ open, onClose }: ReleaseNotesDialogProps) {
   return (
     <div className="modal-overlay" onClick={onClose}>
       <div
+        ref={dialogRef}
         className="modal modal-wide"
         role="dialog"
         aria-modal="true"

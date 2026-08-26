@@ -18,4 +18,6 @@ jobs:
       - run: npm run lint
       - run: npx prettier --check .
       - run: tsc --noEmit
+      - run: node scripts/validate-data.mjs
+      - run: npm test
       - run: npm run build
