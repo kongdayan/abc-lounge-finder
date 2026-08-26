@@ -1,15 +1,17 @@
 import {
   Building2,
   ChevronDown,
+  ChevronsDownUp,
   Filter,
   FilterX,
+  Heart,
   MapPin,
   Plane,
   RotateCw,
   Search,
   ShieldCheck,
 } from "lucide-react";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import type { ReactNode } from "react";
 import type { FilterKey, Lounge } from "./types";
 
@@ -35,6 +37,7 @@ const emptyFilters: Record<FilterKey, string> = {
 };
 
 const PAGE_SIZE = 50;
+const FAVORITES_KEY = "abc-lounge-favorites-v1";
 
 function splitValues(value: string) {
   return value
@@ -106,6 +109,25 @@ function writeStateToUrl(query: string, filters: Record<FilterKey, string>) {
   window.history.replaceState(null, "", search ? `?${search}` : window.location.pathname);
 }
 
+function loadFavorites(): Set<number> {
+  try {
+    const raw = localStorage.getItem(FAVORITES_KEY);
+    if (!raw) return new Set();
+    const parsed: unknown = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return new Set();
+    return new Set(parsed.filter((value): value is number => typeof value === "number"));
+  } catch {
+    return new Set();
+  }
+}
+
+function toggleInSet(set: Set<number>, id: number) {
+  const next = new Set(set);
+  if (next.has(id)) next.delete(id);
+  else next.add(id);
+  return next;
+}
+
 export function App() {
   const [initial] = useState(readInitialState);
   const [lounges, setLounges] = useState<Lounge[]>([]);
@@ -114,10 +136,11 @@ export function App() {
   const [reloadKey, setReloadKey] = useState(0);
   const [query, setQuery] = useState(initial.query);
   const [filters, setFilters] = useState<Record<FilterKey, string>>(initial.filters);
-  const [selected, setSelected] = useState<Lounge | null>(null);
+  const [favoritesOnly, setFavoritesOnly] = useState(false);
+  const [favoriteIds, setFavoriteIds] = useState<Set<number>>(loadFavorites);
+  const [expandedIds, setExpandedIds] = useState<Set<number>>(new Set());
   const [visibleCount, setVisibleCount] = useState(PAGE_SIZE);
   const [filtersOpen, setFiltersOpen] = useState(false);
-  const detailRef = useRef<HTMLElement | null>(null);
 
   useEffect(() => {
     let alive = true;
@@ -148,19 +171,25 @@ export function App() {
     writeStateToUrl(query, filters);
   }, [query, filters]);
 
+  // 收藏持久化到本地（个人设备，不随 URL 分享）
+  useEffect(() => {
+    try {
+      localStorage.setItem(FAVORITES_KEY, JSON.stringify(Array.from(favoriteIds)));
+    } catch {
+      // 写入失败（如隐私模式）时静默忽略，收藏仍在本会话内有效
+    }
+  }, [favoriteIds]);
+
   const normalizedQuery = query.trim().toLowerCase();
   const filtered = useMemo(() => {
     return lounges.filter((item) => {
       const textMatch = !normalizedQuery || item.searchText.includes(normalizedQuery);
-      return textMatch && filterKeys.every((key) => matchesFilter(item, key, filters[key]));
+      const favoriteMatch = !favoritesOnly || favoriteIds.has(item.id);
+      return (
+        textMatch && favoriteMatch && filterKeys.every((key) => matchesFilter(item, key, filters[key]))
+      );
     });
-  }, [filters, lounges, normalizedQuery]);
-
-  // 选中项不在当前结果里时，详情面板自动落到第一条（从未选过则保持空）
-  const active = useMemo(() => {
-    if (!selected) return null;
-    return filtered.some((item) => item.id === selected.id) ? selected : (filtered[0] ?? null);
-  }, [filtered, selected]);
+  }, [filters, lounges, normalizedQuery, favoritesOnly, favoriteIds]);
 
   const options = useMemo(() => {
     const acc: Record<FilterKey, string[]> = {
@@ -173,7 +202,9 @@ export function App() {
     };
     selectKeys.forEach((key) => {
       const source = lounges.filter((item) =>
-        selectKeys.filter((k) => k !== key).every((k) => matchesFilter(item, k, filters[k])),
+        selectKeys
+          .filter((k) => k !== key)
+          .every((k) => matchesFilter(item, k, filters[k])),
       );
       acc[key] = getOptions(key, source);
     });
@@ -181,7 +212,9 @@ export function App() {
   }, [filters, lounges]);
 
   const activeFilterCount =
-    Object.values(filters).filter((value) => value.trim()).length + (query.trim() ? 1 : 0);
+    Object.values(filters).filter((value) => value.trim()).length +
+    (query.trim() ? 1 : 0) +
+    (favoritesOnly ? 1 : 0);
   const countries = new Set(lounges.map((item) => item.country)).size;
   const cities = new Set(lounges.map((item) => item.city)).size;
 
@@ -209,21 +242,31 @@ export function App() {
   function clearAll() {
     setQuery("");
     setFilters(emptyFilters);
+    setFavoritesOnly(false);
     setVisibleCount(PAGE_SIZE);
+  }
+
+  function toggleFavoritesOnly() {
+    setFavoritesOnly((value) => !value);
+    setVisibleCount(PAGE_SIZE);
+  }
+
+  function toggleExpand(id: number) {
+    setExpandedIds((current) => toggleInSet(current, id));
+  }
+
+  function toggleFavorite(id: number) {
+    setFavoriteIds((current) => toggleInSet(current, id));
+  }
+
+  function collapseAll() {
+    setExpandedIds(new Set());
   }
 
   function retryLoad() {
     setLoading(true);
     setLoadError("");
     setReloadKey((key) => key + 1);
-  }
-
-  function handleSelect(item: Lounge) {
-    setSelected(item);
-    // 移动端详情在列表下方，选中后滚动过去，避免用户找不到反馈
-    if (window.matchMedia("(max-width: 1080px)").matches) {
-      detailRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
-    }
   }
 
   return (
@@ -304,11 +347,34 @@ export function App() {
         <div className="result-meta">
           <span>
             找到 <strong>{filtered.length}</strong> 条结果
+            {favoritesOnly && <em className="fav-note">仅看收藏</em>}
           </span>
-          <button type="button" onClick={clearAll} disabled={activeFilterCount === 0}>
-            <FilterX aria-hidden="true" size={17} />
-            清空
-          </button>
+          <div className="result-meta-actions">
+            <button
+              type="button"
+              className={`chip-button ${favoritesOnly ? "active" : ""}`}
+              onClick={toggleFavoritesOnly}
+              disabled={favoriteIds.size === 0}
+              aria-pressed={favoritesOnly}
+            >
+              <Heart
+                size={16}
+                aria-hidden="true"
+                fill={favoritesOnly ? "currentColor" : "none"}
+              />
+              收藏{favoriteIds.size > 0 ? ` ${favoriteIds.size}` : ""}
+            </button>
+            {expandedIds.size > 0 && (
+              <button type="button" className="chip-button" onClick={collapseAll}>
+                <ChevronsDownUp aria-hidden="true" size={16} />
+                收起全部
+              </button>
+            )}
+            <button type="button" className="chip-button" onClick={clearAll} disabled={activeFilterCount === 0}>
+              <FilterX aria-hidden="true" size={17} />
+              清空
+            </button>
+          </div>
         </div>
       </section>
 
@@ -318,7 +384,11 @@ export function App() {
             <div className="empty-state">
               <Search aria-hidden="true" size={34} />
               <p>{loadError}</p>
-              <button type="button" className="retry-button" onClick={retryLoad}>
+              <button
+                type="button"
+                className="retry-button"
+                onClick={retryLoad}
+              >
                 <RotateCw aria-hidden="true" size={16} />
                 重试
               </button>
@@ -332,29 +402,87 @@ export function App() {
           )}
           {!loadError &&
             !loading &&
-            visible.map((item) => (
-              <button
-                className={`result-card ${active?.id === item.id ? "active" : ""}`}
-                key={item.id}
-                onClick={() => handleSelect(item)}
-                type="button"
-              >
-                <span className="code">
-                  <Highlight value={item.code} query={query} />
-                </span>
-                <span className="result-main">
-                  <strong>
-                    <Highlight value={item.name} query={query} />
-                  </strong>
-                  <small>
-                    <Highlight value={item.city} query={query} /> ·{" "}
-                    <Highlight value={item.airport} query={query} /> ·{" "}
-                    <Highlight value={item.terminal} query={query} />
-                  </small>
-                </span>
-                <span className="badge">{item.securityType}</span>
-              </button>
-            ))}
+            visible.map((item) => {
+              const expanded = expandedIds.has(item.id);
+              const favorite = favoriteIds.has(item.id);
+              return (
+                <article className={`result-card ${expanded ? "expanded" : ""}`} key={item.id}>
+                  <div className="result-card-row">
+                    <button
+                      type="button"
+                      className="result-card-toggle"
+                      aria-expanded={expanded}
+                      onClick={() => toggleExpand(item.id)}
+                    >
+                      <span className="code">
+                        <Highlight value={item.code} query={query} />
+                      </span>
+                      <span className="result-main">
+                        <strong>
+                          <Highlight value={item.name} query={query} />
+                        </strong>
+                        <small>
+                          <Highlight value={item.city} query={query} /> ·{" "}
+                          <Highlight value={item.airport} query={query} /> ·{" "}
+                          <Highlight value={item.terminal} query={query} />
+                        </small>
+                      </span>
+                      <span className="badge">{item.securityType}</span>
+                      <ChevronDown
+                        size={18}
+                        aria-hidden="true"
+                        className={`chevron ${expanded ? "open" : ""}`}
+                      />
+                    </button>
+                    <button
+                      type="button"
+                      className={`fav-button ${favorite ? "on" : ""}`}
+                      aria-pressed={favorite}
+                      aria-label={favorite ? `取消收藏 ${item.name}` : `收藏 ${item.name}`}
+                      onClick={() => toggleFavorite(item.id)}
+                    >
+                      <Heart
+                        size={19}
+                        aria-hidden="true"
+                        fill={favorite ? "currentColor" : "none"}
+                      />
+                    </button>
+                  </div>
+                  <div className={`card-detail-wrap ${expanded ? "open" : ""}`}>
+                    <div className="card-detail-clip">
+                      <div className="card-detail">
+                        <div className="info-list">
+                          <div>
+                            <Plane aria-hidden="true" size={18} />
+                            <span>机场</span>
+                            <strong>{item.airport}</strong>
+                          </div>
+                          <div>
+                            <Building2 aria-hidden="true" size={18} />
+                            <span>航站楼</span>
+                            <strong>{item.terminal || "—"}</strong>
+                          </div>
+                          <div>
+                            <ShieldCheck aria-hidden="true" size={18} />
+                            <span>安检类型</span>
+                            <strong>{item.securityType}</strong>
+                          </div>
+                          <div>
+                            <MapPin aria-hidden="true" size={18} />
+                            <span>出发类型</span>
+                            <strong>{item.departureType}</strong>
+                          </div>
+                        </div>
+                        <div className="directions">
+                          <span>位置指引</span>
+                          <p>{item.directions || "暂无位置指引"}</p>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                </article>
+              );
+            })}
           {!loadError && !loading && filtered.length > visibleCount && (
             <button
               type="button"
@@ -367,56 +495,12 @@ export function App() {
           {!loadError && !loading && lounges.length > 0 && filtered.length === 0 && (
             <div className="empty-state">
               <Search aria-hidden="true" size={34} />
-              <p>没有找到匹配的贵宾厅</p>
+              <p>
+                {favoritesOnly ? "收藏里没有符合当前条件的贵宾厅" : "没有找到匹配的贵宾厅"}
+              </p>
             </div>
           )}
         </div>
-
-        <aside className="detail" aria-label="贵宾厅详情" aria-live="polite" ref={detailRef}>
-          {active ? (
-            <>
-              <div className="detail-header">
-                <span className="code large">{active.code}</span>
-                <div>
-                  <p>
-                    {active.country} / {active.city}
-                  </p>
-                  <h2>{active.name}</h2>
-                </div>
-              </div>
-
-              <div className="info-list">
-                <div>
-                  <Plane aria-hidden="true" size={18} />
-                  <span>机场</span>
-                  <strong>{active.airport}</strong>
-                </div>
-                <div>
-                  <Building2 aria-hidden="true" size={18} />
-                  <span>航站楼</span>
-                  <strong>{active.terminal || "—"}</strong>
-                </div>
-                <div>
-                  <ShieldCheck aria-hidden="true" size={18} />
-                  <span>安检类型</span>
-                  <strong>{active.securityType}</strong>
-                </div>
-                <div>
-                  <MapPin aria-hidden="true" size={18} />
-                  <span>出发类型</span>
-                  <strong>{active.departureType}</strong>
-                </div>
-              </div>
-
-              <div className="directions">
-                <span>位置指引</span>
-                <p>{active.directions || "暂无位置指引"}</p>
-              </div>
-            </>
-          ) : (
-            <p>选择一条结果查看详情。</p>
-          )}
-        </aside>
       </section>
     </main>
   );
