@@ -80,6 +80,17 @@ npm run deploy
 - Vite
 - Cloudflare Pages
 
+## SEO / 离线（PWA）
+
+- 构建时由 `scripts/generate-static.mjs` 额外生成：
+  - `dist/lounges.html`：全量贵宾厅静态列表页，供搜索引擎收录和无 JavaScript 环境浏览（`index.html` 的 noscript 中也有入口）
+  - `dist/sitemap.xml`：站点地图，配合 `public/robots.txt` 提交给搜索引擎
+- `index.html` 包含 favicon、theme-color、Open Graph meta 和 JSON-LD（WebSite + SearchAction）结构化数据
+- PWA：`public/manifest.webmanifest` + `public/sw.js`（Service Worker）
+  - 页面导航和数据文件（`lounges.json`）：network-first，离线时回退到缓存
+  - 静态资源：cache-first + 后台更新，机场弱网/离线环境可继续使用
+  - 仅在 production 构建中注册（见 `src/main.tsx`）
+
 ## License
 
 MIT

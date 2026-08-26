@@ -14,9 +14,4 @@ export type Lounge = {
 };
 
 export type FilterKey =
-  | "continent"
-  | "country"
-  | "city"
-  | "code"
-  | "departureType"
-  | "securityType";
+  "continent" | "country" | "city" | "code" | "departureType" | "securityType";

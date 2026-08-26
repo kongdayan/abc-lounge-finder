@@ -1,0 +1,87 @@
+/* 农行贵宾厅查询 Service Worker
+ * 策略：
+ *  - 页面导航：network-first，离线时回退到上次缓存的页面
+ *  - lounges.json 数据：network-first，保证数据更新尽快生效，离线用缓存
+ *  - 其余静态资源（js/css/svg）：cache-first + 后台更新
+ */
+const CACHE = "abc-lounge-v1";
+
+self.addEventListener("install", (event) => {
+  event.waitUntil(
+    caches
+      .open(CACHE)
+      .then((cache) => cache.addAll(["/"]))
+      .then(() => self.skipWaiting()),
+  );
+});
+
+self.addEventListener("activate", (event) => {
+  event.waitUntil(
+    caches
+      .keys()
+      .then((keys) =>
+        Promise.all(keys.filter((key) => key !== CACHE).map((key) => caches.delete(key))),
+      )
+      .then(() => self.clients.claim()),
+  );
+});
+
+async function networkFirst(request, fallbackCacheMatch) {
+  try {
+    const response = await fetch(request);
+    if (response.ok) {
+      const cache = await caches.open(CACHE);
+      cache.put(request, response.clone());
+    }
+    return response;
+  } catch {
+    const cached = await caches.match(request);
+    if (cached) return cached;
+    if (fallbackCacheMatch) {
+      const fallback = await caches.match(fallbackCacheMatch);
+      if (fallback) return fallback;
+    }
+    return new Response("离线且无缓存", { status: 503, statusText: "Offline" });
+  }
+}
+
+async function cacheFirst(request) {
+  const cached = await caches.match(request);
+  if (cached) {
+    // 后台静默更新缓存
+    fetch(request)
+      .then((response) => {
+        if (response.ok) {
+          caches.open(CACHE).then((cache) => cache.put(request, response.clone()));
+        }
+      })
+      .catch(() => {});
+    return cached;
+  }
+  const response = await fetch(request);
+  if (response.ok) {
+    const cache = await caches.open(CACHE);
+    cache.put(request, response.clone());
+  }
+  return response;
+}
+
+self.addEventListener("fetch", (event) => {
+  const { request } = event;
+  if (request.method !== "GET") return;
+
+  const url = new URL(request.url);
+  if (url.origin !== self.location.origin) return;
+
+  if (request.mode === "navigate") {
+    event.respondWith(networkFirst(request, "/"));
+    return;
+  }
+
+  if (url.pathname === "/lounges.json") {
+    event.respondWith(networkFirst(request));
+    return;
+  }
+
+  event.respondWith(cacheFirst(request));
+});

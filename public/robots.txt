@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://abc-lounge.anserlabs.com/sitemap.xml
