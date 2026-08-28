@@ -19,11 +19,13 @@
     "lint": "eslint .",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
+    "prepare": "node scripts/install-hooks.mjs",
     "preview": "vite preview --host 0.0.0.0",
     "check-data": "python3 scripts/update-lounges.py --check",
     "update-data": "python3 scripts/update-lounges.py",
     "deploy": "npm run build && wrangler pages deploy dist --project-name abc-lounge-finder",
-    "test": "vitest run"
+    "test": "vitest run",
+    "test:layout": "vitest run src/components/LoungeCard.layout.test.mjs"
   },
   "dependencies": {
     "lucide-react": "^0.468.0",
