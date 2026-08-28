@@ -12,7 +12,7 @@ type LoungeCardProps = {
   onToggleFavorite: (id: string) => void;
 };
 
-/** 单条贵宾厅卡片：点击在卡片下方内联展开详情，右侧可收藏 */
+/** 单条贵宾厅卡片：名称完整展示，操作按钮独立放在卡片底部 */
 export function LoungeCard({
   lounge,
   query,
@@ -43,22 +43,28 @@ export function LoungeCard({
               <Highlight value={lounge.terminal} query={query} />
             </small>
           </span>
+        </button>
+        <div className="result-card-actions">
           <span className="badge">{lounge.securityType}</span>
-          <ChevronDown
-            size={18}
-            aria-hidden="true"
-            className={`chevron ${expanded ? "open" : ""}`}
-          />
-        </button>
-        <button
-          type="button"
-          className={`fav-button ${favorite ? "on" : ""}`}
-          aria-pressed={favorite}
-          aria-label={favorite ? `取消收藏 ${lounge.name}` : `收藏 ${lounge.name}`}
-          onClick={() => onToggleFavorite(lounge.id)}
-        >
-          <Heart size={19} aria-hidden="true" fill={favorite ? "currentColor" : "none"} />
-        </button>
+          <button
+            type="button"
+            className={`expand-button ${expanded ? "open" : ""}`}
+            aria-expanded={expanded}
+            aria-label={expanded ? `收起 ${lounge.name}` : `展开 ${lounge.name}`}
+            onClick={() => onToggleExpand(lounge.id)}
+          >
+            <ChevronDown size={18} aria-hidden="true" className="chevron" />
+          </button>
+          <button
+            type="button"
+            className={`fav-button ${favorite ? "on" : ""}`}
+            aria-pressed={favorite}
+            aria-label={favorite ? `取消收藏 ${lounge.name}` : `收藏 ${lounge.name}`}
+            onClick={() => onToggleFavorite(lounge.id)}
+          >
+            <Heart size={19} aria-hidden="true" fill={favorite ? "currentColor" : "none"} />
+          </button>
+        </div>
       </div>
       <div className={`card-detail-wrap ${expanded ? "open" : ""}`}>
         <div className="card-detail-clip">
