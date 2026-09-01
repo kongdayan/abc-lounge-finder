@@ -25,7 +25,7 @@
     "update-data": "python3 scripts/update-lounges.py",
     "deploy": "npm run build && wrangler pages deploy dist --project-name abc-lounge-finder",
     "test": "vitest run",
-    "test:layout": "vitest run src/components/LoungeCard.layout.test.mjs"
+    "test:layout": "vitest run src/components/*.layout.test.mjs"
   },
   "dependencies": {
     "lucide-react": "^0.468.0",

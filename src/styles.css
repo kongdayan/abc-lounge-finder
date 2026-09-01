@@ -274,7 +274,7 @@ h1 {
   max-width: 960px;
   height: 100%;
   margin: 0 auto;
-  min-height: 420px;
+  min-height: 0;
   overflow: auto;
   padding: 10px;
   background: #ffffff;
