@@ -4,7 +4,7 @@
 
 线上地址：
 
-- https://abc-lounge.anserlabs.com
+- https://lounge.anserlabs.com
 - https://abc-lounge-finder.pages.dev
 
 ## 功能
