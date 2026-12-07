@@ -177,12 +177,21 @@ def fetch_station_networks(
     return out
 
 
-def fetch_detail_directions(
+def clean_multiline(value: str | None) -> str:
+    if not value:
+        return ""
+    text = re.sub(r"<br\s*/?>", "\n", value, flags=re.I)
+    text = re.sub(r"<[^>]+>", "", text)
+    lines = [" ".join(line.replace("\xa0", " ").strip().split()) for line in text.splitlines()]
+    return "\n".join(line for line in lines if line)
+
+
+def fetch_detail_info(
     network_code: str,
     category_type: str,
     pro_code: str,
     tenant_code: str,
-) -> tuple[str, str]:
+) -> tuple[str, dict[str, object]]:
     try:
         data = post_json(
             DETAIL_URL,
@@ -195,13 +204,28 @@ def fetch_detail_directions(
         )
     except Exception as exc:
         print(
-            f"Warning: detail fetch failed for {network_code} ({exc}); leaving directions empty",
+            f"Warning: detail fetch failed for {network_code} ({exc}); using partial data",
             file=sys.stderr,
         )
-        return network_code, ""
-    lounge_network = data.get("loungeNetwork") or {}
-    lounge = lounge_network.get("lounge") or {}
-    return network_code, clean(lounge.get("locationGuide"))
+        return network_code, {}
+    ln = data.get("loungeNetwork") or {}
+    lounge = ln.get("lounge") or {}
+    service_items = ln.get("serviceItems") or []
+    facilities: list[str] = []
+    seen_fac: set[str] = set()
+    for item in service_items:
+        name = clean(item.get("name")) if isinstance(item, dict) else ""
+        if name and name not in seen_fac:
+            seen_fac.add(name)
+            facilities.append(name)
+    return network_code, {
+        "directions": clean(lounge.get("locationGuide")),
+        "businessHours": clean(lounge.get("businessHours") or ln.get("serviceTime")),
+        "boardingGate": clean(lounge.get("boardingGateTips")),
+        "childrenPolicy": clean(lounge.get("children")),
+        "serviceNote": clean_multiline(ln.get("serviceNote")),
+        "facilities": facilities,
+    }
 
 
 def build_records(
@@ -211,10 +235,13 @@ def build_records(
     pro_code: str,
     tenant_code: str,
     workers: int,
-) -> list[dict[str, str]]:
+    refresh_details: bool = False,
+) -> list[dict[str, object]]:
     geo_by_code: dict[str, tuple[str, str]] = {}
     continent_by_country: dict[str, str] = dict(FALLBACK_CONTINENT_BY_COUNTRY)
-    local_dir_map: dict[tuple[str, str, str, str, str], list[str]] = defaultdict(list)
+    local_detail_map: dict[tuple[str, str, str, str, str], list[dict[str, object]]] = defaultdict(
+        list
+    )
 
     for row in existing:
         code = clean(row.get("code")).upper()
@@ -231,7 +258,17 @@ def build_records(
             norm_dep(row.get("departureType")),
             norm(row.get("securityType")),
         )
-        local_dir_map[key].append(clean(row.get("directions")))
+        local_detail_map[key].append(
+            {
+                "directions": clean(row.get("directions")),
+                "businessHours": clean(row.get("businessHours")),
+                "boardingGate": clean(row.get("boardingGate")),
+                "childrenPolicy": clean(row.get("childrenPolicy")),
+                "serviceNote": clean_multiline(row.get("serviceNote")),
+                "facilities": list(row.get("facilities") or []),
+                "_hasDetail": "businessHours" in row,
+            }
+        )
 
     live_key_counts = Counter(
         (
@@ -244,7 +281,7 @@ def build_records(
         for item in live
     )
 
-    cached_dirs: dict[str, str] = {}
+    cached_details: dict[str, dict[str, object]] = {}
     need_detail: list[str] = []
     for item in live:
         key = (
@@ -254,25 +291,32 @@ def build_records(
             norm_dep(item["departureTypeDesc"]),
             norm(item["securityTypeName"]),
         )
-        if live_key_counts[key] == 1 and len(local_dir_map.get(key, [])) == 1:
-            cached_dirs[item["networkCode"]] = local_dir_map[key][0]
+        matches = local_detail_map.get(key, [])
+        if (
+            not refresh_details
+            and live_key_counts[key] == 1
+            and len(matches) == 1
+            and matches[0].get("_hasDetail")
+        ):
+            cached_details[item["networkCode"]] = matches[0]
         else:
             need_detail.append(item["networkCode"])
 
-    fetched_dirs: dict[str, str] = {}
+    fetched_details: dict[str, dict[str, object]] = {}
     if need_detail:
+        print(f"Fetching detail info for {len(need_detail)} lounges...", flush=True)
         with concurrent.futures.ThreadPoolExecutor(max_workers=workers) as executor:
             futures = [
-                executor.submit(
-                    fetch_detail_directions, code, category_type, pro_code, tenant_code
-                )
+                executor.submit(fetch_detail_info, code, category_type, pro_code, tenant_code)
                 for code in need_detail
             ]
-            for future in concurrent.futures.as_completed(futures):
-                net_code, guide = future.result()
-                fetched_dirs[net_code] = guide
+            for done_count, future in enumerate(concurrent.futures.as_completed(futures), 1):
+                net_code, detail = future.result()
+                fetched_details[net_code] = detail
+                if done_count % 200 == 0 or done_count == len(need_detail):
+                    print(f"Detail progress: {done_count}/{len(need_detail)}", flush=True)
 
-    records: list[dict[str, str]] = []
+    records: list[dict[str, object]] = []
     seen_ids: set[str] = set()
     for idx, item in enumerate(live, start=1):
         code = item["iataCode"]
@@ -293,7 +337,16 @@ def build_records(
                     "add country mapping to FALLBACK_CONTINENT_BY_COUNTRY"
                 )
 
-        directions = cached_dirs.get(item["networkCode"], fetched_dirs.get(item["networkCode"], ""))
+        detail = cached_details.get(item["networkCode"]) or fetched_details.get(
+            item["networkCode"], {}
+        )
+        directions = str(detail.get("directions") or "")
+        business_hours = str(detail.get("businessHours") or "")
+        boarding_gate = str(detail.get("boardingGate") or "")
+        children_policy = str(detail.get("childrenPolicy") or "")
+        service_note = str(detail.get("serviceNote") or "")
+        facilities = [str(f) for f in (detail.get("facilities") or []) if str(f)]
+
         values = [
             continent,
             country,
@@ -310,6 +363,7 @@ def build_records(
             missing = [FIELDS[i] for i in range(9) if not values[i]]
             raise ValueError(f"Record {code}/{item['networkCode']} missing fields: {missing}")
 
+        # 保持 id 仅由核心 10 字段计算，确保扩展营业时间等字段时不破坏用户的本地收藏
         digest = hashlib.sha256("\x1f".join(values).encode("utf-8")).hexdigest()
         rec_id = digest[:12]
         if rec_id in seen_ids:
@@ -319,9 +373,17 @@ def build_records(
             rec_id = digest[:12]
         seen_ids.add(rec_id)
 
-        record = dict(zip(FIELDS, values))
+        record: dict[str, object] = dict(zip(FIELDS, values))
+        record["businessHours"] = business_hours
+        record["boardingGate"] = boarding_gate
+        record["childrenPolicy"] = children_policy
+        record["serviceNote"] = service_note
+        record["facilities"] = facilities
         record["id"] = rec_id
-        record["searchText"] = " ".join(values).lower()
+        extra_search = " ".join(
+            part for part in [business_hours, boarding_gate, " ".join(facilities)] if part
+        )
+        record["searchText"] = " ".join(values + ([extra_search] if extra_search else [])).lower()
         records.append(record)
 
     if len(records) < MIN_RECORDS:
@@ -528,6 +590,11 @@ def main() -> int:
     parser.add_argument("--workers", type=int, default=8)
     parser.add_argument("--max-drop-ratio", type=float, default=DEFAULT_MAX_DROP_RATIO)
     parser.add_argument("--allow-large-drop", action="store_true")
+    parser.add_argument(
+        "--refresh-details",
+        action="store_true",
+        help="Re-fetch /network/detail for all lounges instead of reusing cached detail fields",
+    )
     parser.add_argument("--check", action="store_true", help="Exit 2 if updates are available")
     parser.add_argument("--diff-out", type=Path, help="Write Markdown diff report to this path")
     args = parser.parse_args()
@@ -563,6 +630,7 @@ def main() -> int:
         args.pro_code,
         args.tenant_code,
         args.workers,
+        refresh_details=args.refresh_details,
     )
 
     if existing and not args.allow_large_drop:

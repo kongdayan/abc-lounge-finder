@@ -34,7 +34,7 @@ export function saveFavorites(ids: Set<string>) {
   }
 }
 
-export function toggleInSet(set: Set<string>, id: string): Set<string> {
+export function toggleInSet<T>(set: Set<T>, id: T): Set<T> {
   const next = new Set(set);
   if (next.has(id)) next.delete(id);
   else next.add(id);

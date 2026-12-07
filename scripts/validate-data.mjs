@@ -43,6 +43,17 @@ rows.forEach((row, index) => {
     if (typeof row[field] !== "string" || !row[field].trim()) fail(`${nth} 缺少字段 ${field}`);
   });
   if (typeof row.directions !== "string") fail(`${nth} directions 不是字符串`);
+  for (const opt of ["businessHours", "boardingGate", "childrenPolicy", "serviceNote"]) {
+    if (row[opt] !== undefined && typeof row[opt] !== "string") {
+      fail(`${nth} ${opt} 不是字符串`);
+    }
+  }
+  if (
+    row.facilities !== undefined &&
+    (!Array.isArray(row.facilities) || row.facilities.some((item) => typeof item !== "string"))
+  ) {
+    fail(`${nth} facilities 必须是字符串数组`);
+  }
   if (!/^[A-Za-z0-9]{3}$/.test(row.code)) fail(`${nth} 机场代码非法: ${row.code}`);
   if (typeof row.id !== "string" || !row.id) fail(`${nth} 缺少 id`);
   if (ids.has(row.id)) fail(`id 重复: ${row.id}`);

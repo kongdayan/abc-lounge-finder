@@ -1,17 +1,19 @@
 /* 农行贵宾厅查询 Service Worker
  * 策略：
+ *  - 安装时预缓存首页、manifest、贵宾厅数据与元信息，确保首次访问后即可离线使用（含 iOS PWA）
  *  - 页面导航：network-first（4 秒超时），离线/弱网时回退到上次缓存的页面
- *  - lounges.json 数据：network-first（4 秒超时），保证数据更新尽快生效，机场弱网/离线用缓存
- *  - 其余静态资源（js/css/svg）：cache-first + 后台更新
+ *  - lounges.json / lounges.meta.json：network-first（4 秒超时），有网尽量拿最新，机场弱网/离线秒回缓存
+ *  - 其余同源静态资源（js/css/svg/png）：cache-first + 后台静默更新
  */
-const CACHE = "abc-lounge-v2";
+const CACHE = "abc-lounge-v3";
 const NETWORK_TIMEOUT_MS = 4000;
+const PRECACHE_URLS = ["/", "/manifest.webmanifest", "/lounges.json", "/lounges.meta.json"];
 
 self.addEventListener("install", (event) => {
   event.waitUntil(
     caches
       .open(CACHE)
-      .then((cache) => cache.addAll(["/"]))
+      .then((cache) => cache.addAll(PRECACHE_URLS))
       .then(() => self.skipWaiting()),
   );
 });
@@ -66,7 +68,6 @@ async function networkFirst(request, fallbackCacheMatch) {
 async function cacheFirst(request) {
   const cached = await caches.match(request);
   if (cached) {
-    // 后台静默更新缓存
     fetch(request)
       .then((response) => {
         if (response.ok) {
@@ -90,6 +91,7 @@ self.addEventListener("fetch", (event) => {
 
   const url = new URL(request.url);
   if (url.origin !== self.location.origin) return;
+  if (url.pathname.startsWith("/api/")) return;
 
   if (request.mode === "navigate") {
     event.respondWith(networkFirst(request, "/"));

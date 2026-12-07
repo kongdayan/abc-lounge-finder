@@ -1,8 +1,8 @@
 import { useEffect, useState, type ReactNode } from "react";
-import { BookOpen, X } from "lucide-react";
+import { BookOpen } from "lucide-react";
+import { BUILTIN_RELEASES } from "../data/changelog";
 import { fetchReleases, type ReleaseInfo } from "../lib/github";
-import { useEscape } from "../lib/useEscape";
-import { useFocusTrap } from "../lib/useFocusTrap";
+import { Modal, Spin, Tag } from "@abc-lounge/ui";
 
 type ReleaseNotesDialogProps = {
   open: boolean;
@@ -102,19 +102,27 @@ function formatDate(iso: string) {
   });
 }
 
-/** 更新日志弹窗：数据来自 GitHub Releases，发新版即可自动展示。
- *  每次打开都重新拉取（30 分钟内走本地缓存）。 */
+function mergeReleases(remote: ReleaseInfo[]): ReleaseInfo[] {
+  const map = new Map<string, ReleaseInfo>();
+  for (const item of BUILTIN_RELEASES) map.set(item.tag_name, item);
+  for (const item of remote) {
+    if (item.tag_name) map.set(item.tag_name, item);
+  }
+  return Array.from(map.values()).sort(
+    (a, b) => new Date(b.published_at).getTime() - new Date(a.published_at).getTime(),
+  );
+}
+
+/** 更新日志弹窗（外壳已切换为 @abc-lounge/ui 的 Modal + Spin + Tag）：
+ *  合并内置日志与 GitHub Releases，离线或未发 Release 时仍可查看完整更新记录。 */
 export function ReleaseNotesDialog({ open, onClose }: ReleaseNotesDialogProps) {
   const [result, setResult] = useState<FetchResult | null>(null);
   const [prevOpen, setPrevOpen] = useState(open);
-  const dialogRef = useFocusTrap<HTMLDivElement>(open);
 
-  useEscape(open, onClose);
-
-  // 打开时重置为加载态（渲染期状态调整，避免在 effect 里直接 setState）
+  // 打开时先展示内置日志，同时后台拉取 GitHub Releases 合并
   if (open !== prevOpen) {
     setPrevOpen(open);
-    if (open) setResult(null);
+    if (open) setResult({ data: BUILTIN_RELEASES });
   }
 
   useEffect(() => {
@@ -122,10 +130,11 @@ export function ReleaseNotesDialog({ open, onClose }: ReleaseNotesDialogProps) {
     let alive = true;
     fetchReleases()
       .then((data) => {
-        if (alive) setResult({ data });
+        if (alive) setResult({ data: mergeReleases(data) });
       })
       .catch(() => {
-        if (alive) setResult({ error: "更新日志加载失败，请检查网络后重试。" });
+        // 离线或 GitHub API 限流时保留内置更新日志，不报错打断阅读
+        if (alive) setResult({ data: BUILTIN_RELEASES });
       });
     return () => {
       alive = false;
@@ -135,48 +144,42 @@ export function ReleaseNotesDialog({ open, onClose }: ReleaseNotesDialogProps) {
   if (!open) return null;
 
   return (
-    <div className="modal-overlay" onClick={onClose}>
-      <div
-        ref={dialogRef}
-        className="modal modal-wide"
-        role="dialog"
-        aria-modal="true"
-        aria-label="更新日志"
-        onClick={(event) => event.stopPropagation()}
-      >
-        <div className="modal-header">
-          <h2>
-            <BookOpen aria-hidden="true" size={18} />
-            更新日志
-          </h2>
-          <button type="button" className="icon-button" onClick={onClose} aria-label="关闭更新日志">
-            <X aria-hidden="true" size={18} />
-          </button>
+    <Modal
+      open
+      onClose={onClose}
+      width={640}
+      title={
+        <span className="inline-flex items-center gap-2">
+          <BookOpen aria-hidden="true" size={18} />
+          更新日志
+        </span>
+      }
+    >
+      {result === null && (
+        <div className="py-2">
+          <Spin size="sm" tip="正在加载…" />
         </div>
-        {result === null && <p className="dialog-note">正在加载…</p>}
-        {result !== null && "error" in result && (
-          <p className="dialog-note error">{result.error}</p>
-        )}
-        {result !== null && "data" in result && result.data.length === 0 && (
-          <p className="dialog-note">
-            暂无正式发布记录。到 GitHub 仓库的 Releases 页面发布后，这里会自动显示。
-          </p>
-        )}
-        {result !== null &&
-          "data" in result &&
-          result.data.map((release) => (
-            <article className="release-item" key={release.tag_name || release.html_url}>
-              <div className="release-head">
-                <span className="release-tag">{release.tag_name}</span>
-                <time className="release-date" dateTime={release.published_at}>
-                  {formatDate(release.published_at)}
-                </time>
-              </div>
-              {release.name && <h3 className="release-title">{release.name}</h3>}
-              {release.body && <div className="release-body">{renderBlocks(release.body)}</div>}
-            </article>
-          ))}
-      </div>
-    </div>
+      )}
+      {result !== null && "error" in result && <p className="dialog-note error">{result.error}</p>}
+      {result !== null && "data" in result && result.data.length === 0 && (
+        <p className="dialog-note">
+          暂无正式发布记录。到 GitHub 仓库的 Releases 页面发布后，这里会自动显示。
+        </p>
+      )}
+      {result !== null &&
+        "data" in result &&
+        result.data.map((release) => (
+          <article className="release-item" key={release.tag_name || release.html_url}>
+            <div className="release-head">
+              <Tag color="brand">{release.tag_name}</Tag>
+              <time className="release-date" dateTime={release.published_at}>
+                {formatDate(release.published_at)}
+              </time>
+            </div>
+            {release.name && <h3 className="release-title">{release.name}</h3>}
+            {release.body && <div className="release-body">{renderBlocks(release.body)}</div>}
+          </article>
+        ))}
+    </Modal>
   );
 }

@@ -2,6 +2,6 @@
   "sourcePage": "https://h5-quanyi.dragonpass.com.cn/#/verification/station?categoryType=SL&proCode=SL1184003001&tenantCode=1184",
   "sourceApi": "https://h5-quanyi.dragonpass.com.cn/api/business/coupon/network/findAllCateStation",
   "records": 989,
-  "sha256": "37351bd1bf562c698103cfbb9817e44201f9419ac8ef173630214419e6ae713a",
-  "updatedAt": "2026-12-07T08:03:50Z"
+  "sha256": "7837a73cef13c57d9d67ba73e3188879886ff5515e0c6e66e8c15514e44d5c05",
+  "updatedAt": "2026-12-07T08:59:01Z"
 }

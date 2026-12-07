@@ -1,4 +1,4 @@
-import { ChevronDown } from "lucide-react";
+import { Field, Input, Select } from "@abc-lounge/ui";
 import { filterKeys, filterLabels } from "../lib/filters";
 import type { FilterKey } from "../types";
 
@@ -14,33 +14,29 @@ export function FilterGrid({ filters, options, onFilterChange }: FilterGridProps
     <div className="filters">
       {filterKeys.map((key) =>
         key === "code" ? (
-          <label className="select-wrap" key={key}>
-            <span>{filterLabels[key]}</span>
-            <input
+          <Field label={filterLabels[key]} key={key}>
+            <Input
+              className="w-full min-w-0"
               value={filters.code}
               onChange={(event) => onFilterChange("code", event.target.value.toUpperCase())}
               placeholder="如 PEK"
               aria-label="按机场三字码筛选"
               autoComplete="off"
               spellCheck={false}
+              allowClear
             />
-          </label>
+          </Field>
         ) : (
-          <label className="select-wrap" key={key}>
-            <span>{filterLabels[key]}</span>
-            <select
+          <Field label={filterLabels[key]} key={key}>
+            <Select
               value={filters[key]}
-              onChange={(event) => onFilterChange(key, event.target.value)}
-            >
-              <option value="">全部</option>
-              {options[key].map((value) => (
-                <option value={value} key={value}>
-                  {value}
-                </option>
-              ))}
-            </select>
-            <ChevronDown aria-hidden="true" size={16} />
-          </label>
+              onChange={(value) => onFilterChange(key, value)}
+              options={options[key].map((value) => ({ label: value, value }))}
+              placeholder="全部"
+              aria-label={`按${filterLabels[key]}筛选`}
+              allowClear
+            />
+          </Field>
         ),
       )}
     </div>

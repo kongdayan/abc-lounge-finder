@@ -1,4 +1,5 @@
 import { ChevronDown, Filter, Search } from "lucide-react";
+import { Badge, Button, Input } from "@abc-lounge/ui";
 
 type SearchBarProps = {
   query: string;
@@ -8,7 +9,7 @@ type SearchBarProps = {
   activeFilterCount: number;
 };
 
-/** 搜索框 + 移动端「筛选」折叠开关 */
+/** 搜索框（@abc-lounge/ui Input lg，支持一键清空与 iOS 搜索键盘）+ 移动端筛选折叠开关 */
 export function SearchBar({
   query,
   onQueryChange,
@@ -18,29 +19,34 @@ export function SearchBar({
 }: SearchBarProps) {
   return (
     <div className="search-row">
-      <label className="search-box">
-        <Search aria-hidden="true" size={22} />
-        <input
-          value={query}
-          onChange={(event) => onQueryChange(event.target.value)}
-          placeholder="搜索城市、机场、三字码、贵宾厅名称或位置指引"
-          aria-label="搜索贵宾厅"
-          autoComplete="off"
-        />
-      </label>
-      <button
-        type="button"
+      <Input
+        size="lg"
+        className="search-input min-w-0 flex-1"
+        value={query}
+        onChange={(event) => onQueryChange(event.target.value)}
+        placeholder="搜索城市、机场或三字码"
+        aria-label="搜索贵宾厅"
+        autoComplete="off"
+        enterKeyHint="search"
+        inputMode="search"
+        allowClear
+        prefix={<Search aria-hidden="true" size={20} className="text-brand" />}
+      />
+      <Button
         className={`filter-toggle ${filtersOpen ? "open" : ""}`}
         onClick={onToggleFiltersOpen}
         aria-expanded={filtersOpen}
+        icon={<Filter aria-hidden="true" size={16} />}
       >
-        <Filter aria-hidden="true" size={17} />
         筛选
-        <span className={`filter-badge ${activeFilterCount > 0 ? "visible" : ""}`}>
-          {activeFilterCount}
-        </span>
+        <Badge
+          count={activeFilterCount}
+          showZero
+          className={`filter-count ${activeFilterCount === 0 ? "empty" : ""}`}
+          title={`${activeFilterCount} 个已启用条件`}
+        />
         <ChevronDown aria-hidden="true" size={15} className="toggle-chevron" />
-      </button>
+      </Button>
     </div>
   );
 }

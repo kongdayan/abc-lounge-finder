@@ -15,6 +15,7 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
+      - run: npm run build:ui
       - run: npm run lint
       - run: npx prettier --check .
       - run: npx tsc --noEmit

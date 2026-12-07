@@ -1,4 +1,5 @@
 import { useState } from "react";
+import type { ServiceFilterKey } from "../lib/facilities";
 import type { FilterKey } from "../types";
 import { FilterGrid } from "./FilterGrid";
 import { ResultMeta } from "./ResultMeta";
@@ -10,6 +11,9 @@ type SearchPanelProps = {
   filters: Record<FilterKey, string>;
   options: Record<FilterKey, string[]>;
   onFilterChange: (key: FilterKey, value: string) => void;
+  selectedServices: ReadonlySet<ServiceFilterKey>;
+  onToggleService: (key: ServiceFilterKey) => void;
+  onClearServices: () => void;
   activeFilterCount: number;
   resultCount: number;
   favoritesOnly: boolean;
@@ -20,13 +24,16 @@ type SearchPanelProps = {
   onClear: () => void;
 };
 
-/** 查询条件面板：搜索框 + 筛选区（移动端可折叠）+ 结果统计行 */
+/** 查询条件面板：搜索框 + 下拉筛选（移动端可折叠）+ 结果统计行（含设施高亮下拉多选，零高度跳动） */
 export function SearchPanel({
   query,
   onQueryChange,
   filters,
   options,
   onFilterChange,
+  selectedServices,
+  onToggleService,
+  onClearServices,
   activeFilterCount,
   resultCount,
   favoritesOnly,
@@ -52,6 +59,9 @@ export function SearchPanel({
       </div>
       <ResultMeta
         resultCount={resultCount}
+        selectedServices={selectedServices}
+        onToggleService={onToggleService}
+        onClearServices={onClearServices}
         favoritesOnly={favoritesOnly}
         favoriteCount={favoriteCount}
         onToggleFavoritesOnly={onToggleFavoritesOnly}

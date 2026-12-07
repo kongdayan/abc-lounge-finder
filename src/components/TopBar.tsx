@@ -1,4 +1,5 @@
 import { BookOpen, MessageSquare } from "lucide-react";
+import { Button } from "@abc-lounge/ui";
 
 type TopBarProps = {
   total: number;
@@ -8,7 +9,7 @@ type TopBarProps = {
   onOpenFeedback: () => void;
 };
 
-/** 页面顶栏：标题 + 数据概览 + 更新日志/意见反馈入口 */
+/** 精简顶栏：桌面单行、移动端标题与按钮同行 + 统计信息独立通栏，避免窄屏挤压 */
 export function TopBar({
   total,
   countries,
@@ -17,26 +18,37 @@ export function TopBar({
   onOpenFeedback,
 }: TopBarProps) {
   return (
-    <section className="topbar">
-      <div className="topbar-title">
-        <p className="eyebrow">Agricultural Bank Lounge Finder</p>
+    <header className="topbar">
+      <div className="topbar-row">
         <h1>农行贵宾厅查询</h1>
-        <div className="summary-strip" aria-label="数据概览">
-          <span>{total} 间贵宾厅</span>
-          <span>{countries} 个国家/地区</span>
-          <span>{cities} 个城市</span>
+        <div className="topbar-actions">
+          <Button
+            type="default"
+            size="sm"
+            icon={<BookOpen aria-hidden="true" size={15} />}
+            onClick={onOpenReleaseNotes}
+          >
+            更新日志
+          </Button>
+          <Button
+            type="default"
+            size="sm"
+            icon={<MessageSquare aria-hidden="true" size={15} />}
+            onClick={onOpenFeedback}
+          >
+            意见反馈
+          </Button>
         </div>
       </div>
-      <div className="topbar-actions">
-        <button type="button" className="chip-button" onClick={onOpenReleaseNotes}>
-          <BookOpen aria-hidden="true" size={16} />
-          更新日志
-        </button>
-        <button type="button" className="chip-button" onClick={onOpenFeedback}>
-          <MessageSquare aria-hidden="true" size={16} />
-          意见反馈
-        </button>
-      </div>
-    </section>
+      {total > 0 && (
+        <p className="topbar-stats" aria-label="数据概览">
+          <span>{total} 间贵宾厅</span>
+          <span aria-hidden="true">/</span>
+          <span>{countries} 个国家与地区</span>
+          <span aria-hidden="true">/</span>
+          <span>{cities} 座城市</span>
+        </p>
+      )}
+    </header>
   );
 }
