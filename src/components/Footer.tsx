@@ -17,15 +17,14 @@ export function Footer({ meta }: FooterProps) {
       {meta && (
         <p>
           数据截至 <time dateTime={meta.updatedAt}>{formatDate(meta.updatedAt)}</time> · 共{" "}
-          {meta.records} 条 · 来源：
+          {meta.records} 间 · 来源：
           <a href={meta.sourcePage} target="_blank" rel="noreferrer">
-            农业银行官网公开页面
+            农行境外贵宾厅（龙腾权益网点）
           </a>
         </p>
       )}
       <p>
-        本站为第三方便利查询工具，清单整理自农业银行公开页面，仅供参考；
-        权益范围与使用条件请以中国农业银行官方说明及机场现场展示为准。
+        本站为第三方便利查询工具，支持添加到手机主屏幕离线使用；权益范围与使用条件请以中国农业银行官方说明及机场现场为准。
       </p>
     </footer>
   );

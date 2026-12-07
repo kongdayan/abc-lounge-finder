@@ -10,6 +10,7 @@ import {
   validateFilters,
 } from "./lib/filters";
 import { loadFavorites, loadLegacyNumericIds, saveFavorites, toggleInSet } from "./lib/favorites";
+import { loadCaredServices, saveCaredServices, type ServiceFilterKey } from "./lib/facilities";
 import { buildPinyinIndex, matchPinyin, type PinyinIndex } from "./lib/pinyin-index";
 import { readInitialState, writeStateToUrl } from "./lib/url-state";
 import { FeedbackDialog } from "./components/FeedbackDialog";
@@ -45,6 +46,8 @@ export function App() {
   const [reloadKey, setReloadKey] = useState(0);
   const [query, setQuery] = useState(initial.query);
   const [filters, setFilters] = useState<Record<FilterKey, string>>(initial.filters);
+  const [selectedServices, setSelectedServices] =
+    useState<Set<ServiceFilterKey>>(loadCaredServices);
   const [favoritesOnly, setFavoritesOnly] = useState(false);
   const [favoriteIds, setFavoriteIds] = useState<Set<string>>(loadFavorites);
   // 必须在首轮渲染时读取：数据尚未返回前不能让持久化 effect 覆盖旧的数字收藏。
@@ -104,6 +107,11 @@ export function App() {
     if (loading) return;
     saveFavorites(favoriteIds);
   }, [favoriteIds, loading]);
+
+  // 关心服务偏好持久化到本地（仅用于高亮提示，不过滤结果）
+  useEffect(() => {
+    saveCaredServices(selectedServices);
+  }, [selectedServices]);
 
   // 数据就绪后后台异步构建拼音索引（动态分包，不影响首屏；失败则静默降级）
   useEffect(() => {
@@ -193,6 +201,14 @@ export function App() {
     setVisibleCount(PAGE_SIZE);
   }
 
+  function toggleService(key: ServiceFilterKey) {
+    setSelectedServices((current) => toggleInSet(current, key));
+  }
+
+  function clearServices() {
+    setSelectedServices(new Set());
+  }
+
   function toggleFavoritesOnly() {
     setFavoritesOnly((value) => !value);
     setVisibleCount(PAGE_SIZE);
@@ -231,6 +247,9 @@ export function App() {
         filters={filters}
         options={options}
         onFilterChange={updateFilter}
+        selectedServices={selectedServices}
+        onToggleService={toggleService}
+        onClearServices={clearServices}
         activeFilterCount={activeFilterCount}
         resultCount={filtered.length}
         favoritesOnly={favoritesOnly}
@@ -250,6 +269,7 @@ export function App() {
           hasData={lounges.length > 0}
           favoritesOnly={favoritesOnly}
           query={query}
+          caredServices={selectedServices}
           expandedIds={expandedIds}
           favoriteIds={favoriteIds}
           onToggleExpand={toggleExpand}

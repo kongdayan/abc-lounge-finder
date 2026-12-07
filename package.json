@@ -13,9 +13,14 @@
     "url": "https://github.com/kongdayan/abc-lounge-finder/issues"
   },
   "type": "module",
+  "workspaces": [
+    "packages/ui"
+  ],
   "scripts": {
+    "build:ui": "npm run build --workspace=@abc-lounge/ui",
     "dev": "vite --host 0.0.0.0",
-    "build": "tsc && vite build && node scripts/generate-static.mjs",
+    "predev": "npm run build:ui",
+    "build": "npm run build:ui && tsc && vite build && node scripts/generate-static.mjs",
     "lint": "eslint .",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
@@ -24,10 +29,11 @@
     "check-data": "python3 scripts/update-lounges.py --check",
     "update-data": "python3 scripts/update-lounges.py",
     "deploy": "npm run build && wrangler pages deploy dist --project-name abc-lounge-finder",
-    "test": "vitest run",
+    "test": "vitest run src",
     "test:layout": "vitest run src/components/*.layout.test.mjs"
   },
   "dependencies": {
+    "@abc-lounge/ui": "0.1.0",
     "lucide-react": "^0.468.0",
     "pinyin-pro": "^3.29.3",
     "react": "^19.0.0",

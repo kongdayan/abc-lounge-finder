@@ -34,26 +34,33 @@ describe("LoungeCard title visibility", () => {
     expect(titleStyles.get("text-overflow") ?? "clip").not.toBe("ellipsis");
   });
 
-  it("keeps expand and favorite controls outside the title button", () => {
-    const titleButtonStart = loungeCardSource.indexOf('className="result-card-toggle"');
-    const titleButtonEnd = loungeCardSource.indexOf("</button>", titleButtonStart);
+  it("keeps expand and favorite controls in Collapse extra, outside the title label", () => {
+    const labelStart = loungeCardSource.indexOf("label: (");
+    const titleStart = loungeCardSource.indexOf('className="result-card-toggle"', labelStart);
+    const contentStart = loungeCardSource.indexOf("content: <LoungeDetail", titleStart);
+    const extraStart = loungeCardSource.indexOf("extra: (", contentStart);
     const actionsStart = loungeCardSource.indexOf('className="result-card-actions"');
-    const expandButton = loungeCardSource.indexOf("className={`expand-button", actionsStart);
-    const favoriteButton = loungeCardSource.indexOf("className={`fav-button", actionsStart);
+    const expandButton = loungeCardSource.indexOf("className={`expand-button", extraStart);
+    const favoriteButton = loungeCardSource.indexOf("className={`fav-button", extraStart);
 
-    expect(titleButtonStart).toBeGreaterThan(-1);
-    expect(titleButtonEnd).toBeGreaterThan(titleButtonStart);
-    expect(actionsStart).toBeGreaterThan(titleButtonEnd);
+    expect(labelStart).toBeGreaterThan(-1);
+    expect(titleStart).toBeGreaterThan(labelStart);
+    expect(contentStart).toBeGreaterThan(titleStart);
+    expect(extraStart).toBeGreaterThan(contentStart);
+    expect(actionsStart).toBeGreaterThan(extraStart);
     expect(expandButton).toBeGreaterThan(actionsStart);
     expect(favoriteButton).toBeGreaterThan(actionsStart);
   });
 
   it("gives the title and controls separate layout rows", () => {
-    const rowStyles = declarationsFor(".result-card-row");
+    const headerStyles = declarationsFor(".lounge-collapse > div > div:first-child");
+    const extraStyles = declarationsFor(".lounge-collapse > div > div:first-child > div");
     const titleButtonStyles = declarationsFor(".result-card-toggle");
     const actionStyles = declarationsFor(".result-card-actions");
 
-    expect(rowStyles.get("grid-template-columns")).toBe("minmax(0, 1fr)");
+    expect(headerStyles.get("display")).toBe("grid");
+    expect(headerStyles.get("grid-template-columns")).toBe("minmax(0, 1fr)");
+    expect(extraStyles.get("display")).toBe("block");
     expect(titleButtonStyles.get("grid-template-areas")).toBe('"code main"');
     expect(titleButtonStyles.get("grid-template-areas")).not.toMatch(/badge|chevron/);
     expect(actionStyles.get("display")).toBe("grid");
