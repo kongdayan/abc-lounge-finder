@@ -1,13 +1,15 @@
 // 构建后运行：读取 public/lounges.json，生成
 //   dist/lounges.html  —— 全量贵宾厅静态列表（供搜索引擎收录 / 无 JS 环境浏览）
 //   dist/sitemap.xml   —— 站点地图
-import { readFileSync, writeFileSync } from "node:fs";
+//   dist/sw.js         —— 注入本次构建的 JS/CSS 预缓存清单，实现首次访问即完整离线可用
+import { createHash } from "node:crypto";
+import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const dist = join(root, "dist");
-const origin = "https://abc-lounge.anserlabs.com";
+const origin = "https://lounge.anserlabs.com";
 
 const lounges = JSON.parse(readFileSync(join(root, "public/lounges.json"), "utf8"));
 
@@ -178,6 +180,36 @@ const sitemap = `<?xml version="1.0" encoding="UTF-8"?>
 
 writeFileSync(join(dist, "sitemap.xml"), sitemap);
 
+// 注入本次构建的静态资源到 dist/sw.js：保证首次访问安装 SW 后即可离线加载完整页面与数据
+const assetsDir = join(dist, "assets");
+const assetUrls = existsSync(assetsDir)
+  ? readdirSync(assetsDir)
+      .filter((name) => /\.(?:js|css)$/i.test(name))
+      .sort()
+      .map((name) => `/assets/${name}`)
+  : [];
+
+const precacheUrls = [
+  "/",
+  "/manifest.webmanifest",
+  "/favicon.svg",
+  "/lounges.json",
+  "/lounges.meta.json",
+  ...assetUrls,
+];
+
+const swPath = join(dist, "sw.js");
+if (existsSync(swPath)) {
+  const buildHash = createHash("sha256").update(precacheUrls.join("|")).digest("hex").slice(0, 8);
+  const swSource = readFileSync(swPath, "utf8")
+    .replace(/const CACHE = "[^"]+";/, `const CACHE = "abc-lounge-${buildHash}";`)
+    .replace(
+      /const PRECACHE_URLS = \[[^\]]*\];/,
+      `const PRECACHE_URLS = ${JSON.stringify(precacheUrls)};`,
+    );
+  writeFileSync(swPath, swSource);
+}
+
 console.log(
-  `[generate-static] wrote dist/lounges.html (${lounges.length} lounges, ${(html.length / 1024).toFixed(0)}KB) and dist/sitemap.xml`,
+  `[generate-static] wrote dist/lounges.html (${lounges.length} lounges, ${(html.length / 1024).toFixed(0)}KB), dist/sitemap.xml, and injected ${assetUrls.length} precache assets into dist/sw.js`,
 );
