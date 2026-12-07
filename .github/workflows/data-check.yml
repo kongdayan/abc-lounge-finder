@@ -1,4 +1,4 @@
-name: Data Check
+name: Weekly Lounge Data Sync
 
 on:
   schedule:
@@ -7,57 +7,72 @@ on:
   workflow_dispatch:
 
 permissions:
-  issues: write
+  contents: write
+  pull-requests: write
+
+concurrency:
+  group: weekly-lounge-data-sync
+  cancel-in-progress: false
 
 jobs:
-  check:
+  sync:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - name: 检查农行上游数据是否更新
-        id: check
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: 拉取龙腾最新贵宾厅数据并生成对比报告
+        id: sync
         run: |
-          # --check 以退出码 2 表示“发现更新”，这不是工作流错误；关闭 -e 后显式记录结果。
-          set +e
-          python3 scripts/update-lounges.py --check > check.log 2>&1
-          code=$?
-          set -e
-          cat check.log
-          echo "exit_code=$code" >> "$GITHUB_OUTPUT"
-          {
-            echo 'update_message<<EOF'
-            cat check.log
-            echo 'EOF'
-          } >> "$GITHUB_OUTPUT"
-      - name: 发现更新时创建提醒 Issue
-        if: steps.check.outputs.exit_code == '2'
+          python3 scripts/update-lounges.py --diff-out pr-body.md
+          if [ -n "$(git status --porcelain public/lounges.json public/lounges.meta.json)" ]; then
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: 校验更新后的数据完整性
+        if: steps.sync.outputs.changed == 'true'
+        run: node scripts/validate-data.mjs
+
+      - name: 提交更新并创建或更新 Pull Request
+        if: steps.sync.outputs.changed == 'true'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          title="农行贵宾厅清单检测到上游更新，请刷新数据"
-          existing=$(gh issue list --repo "$GITHUB_REPOSITORY" --state open --search "\"$title\" in:title" --json number --jq 'length')
-          if [ "$existing" -gt 0 ]; then
-            echo "已有待处理的数据更新 Issue，跳过"
-            exit 0
+          BRANCH="chore/update-lounges"
+          DATE=$(date -u +%Y-%m-%d)
+          TITLE="chore(data): 更新农行境外贵宾厅列表 (${DATE})"
+
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+          git checkout -B "$BRANCH"
+          git add public/lounges.json public/lounges.meta.json
+          git commit -m "$TITLE"
+          git push --force origin "$BRANCH"
+
+          EXISTING_PR=$(gh pr list --repo "$GITHUB_REPOSITORY" --head "$BRANCH" --state open --json number --jq '.[0].number // empty')
+          if [ -n "$EXISTING_PR" ]; then
+            gh pr edit "$EXISTING_PR" \
+              --repo "$GITHUB_REPOSITORY" \
+              --title "$TITLE" \
+              --body-file pr-body.md
+            echo "Updated existing PR #$EXISTING_PR"
+          else
+            gh pr create \
+              --repo "$GITHUB_REPOSITORY" \
+              --base main \
+              --head "$BRANCH" \
+              --title "$TITLE" \
+              --body-file pr-body.md
           fi
-          cat > issue-body.md <<'BODY'
-          巡检发现农行官网贵宾厅清单已更新，请刷新本站数据：
-
-          ```bash
-          npm run update-data
-          npm run build
-          ```
-
-          巡检输出：
-
-          ```
-          ${{ steps.check.outputs.update_message }}
-          ```
-          BODY
-          sed -i 's/^          //' issue-body.md
-          gh issue create --repo "$GITHUB_REPOSITORY" \
-            --title "$title" \
-            --body-file issue-body.md

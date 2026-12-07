@@ -1,8 +1,7 @@
 {
-  "sourcePage": "https://www.abchina.com/cn/CreditCard/Special0ffers/All/jwgb20260702.htm?merId=1786694800008785633&typeName=%E7%94%9F%E6%B4%BB%E5%A8%B1%E4%B9%90",
-  "sourceWorkbook": "https://www.abchina.com/cn/CreditCard/Special0ffers/All/W020260716500084752667.xlsx",
-  "worksheet": "休息室服务",
-  "records": 1028,
-  "sha256": "45379c864be3cb1bdfe5645859ac4eec5ebaba1880d5e63f8a02123eb67bdce5",
-  "updatedAt": "2026-08-16T15:59:27Z"
+  "sourcePage": "https://h5-quanyi.dragonpass.com.cn/#/verification/station?categoryType=SL&proCode=SL1184003001&tenantCode=1184",
+  "sourceApi": "https://h5-quanyi.dragonpass.com.cn/api/business/coupon/network/findAllCateStation",
+  "records": 989,
+  "sha256": "37351bd1bf562c698103cfbb9817e44201f9419ac8ef173630214419e6ae713a",
+  "updatedAt": "2026-12-07T08:03:50Z"
 }
