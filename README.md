@@ -1,6 +1,6 @@
 # 农行贵宾厅查询
 
-一个基于 TypeScript 和 React 的静态查询网站，用于快速检索农业银行境外机场贵宾厅列表。
+一个基于 TypeScript、React 与自研 `@abc-lounge/ui` 组件库的纯静态查询网站，用于快速检索农业银行境外机场贵宾厅列表，支持移动端 PWA 离线使用。
 
 线上地址：
 
@@ -9,78 +9,97 @@
 
 ## 功能
 
-- 支持按城市、机场、机场三字码、贵宾厅名称和位置指引关键词搜索；**支持拼音搜索**（如 `dongjing` 命中「东京」，拼音索引延迟构建、单独分包，不影响首屏）
-- 支持按区域、国家/地区、城市、机场代码、出发类型、安检类型筛选；分享链接里的筛选值会在数据更新失效时自动清除
-- 卡片内联展开详情，多厅对比不跳动；支持收藏、仅看收藏、收起全部
-- 意见反馈：点击顶栏「意见反馈」，通过站内接口（`/api/feedback`，Cloudflare Pages Function + KV）直接提交，失败时回退到邮件客户端
-- 更新日志：点击顶栏「更新日志」，从 GitHub Releases 自动拉取（本地缓存 30 分钟）；**发新 Release 即可，无需改代码**
-- 页脚展示**数据截至时间与来源链接**，并附第三方免责声明
-- 数据以静态 JSON 加载，适合 Cloudflare Pages 托管
+- **快速检索**：支持按城市、机场、机场三字码、贵宾厅名称、位置指引、营业时间与设施关键词搜索；**支持拼音搜索**（如 `dongjing` 命中「东京」，拼音索引延迟构建、单独分包，不影响首屏）
+- **多维级联筛选**：支持按区域、国家/地区、城市、机场三字码、出发类型、安检类型筛选；分享链接里的筛选值会在数据更新失效时自动清除
+- **营业时间与设施高亮**：
+  - 未展开卡片直接展示**营业时间**、**登机口提示**与统一排列的 5 项核心设施图标（**淋浴 / WiFi / 酒水饮料 / 吸烟室 / 残疾人通道**），收费项统一以**琥珀金 + `¥`** 标识；桌面悬停、手机轻触弹出提示且不误触展开
+  - 顶栏结果操作区提供 **“设施高亮”多选下拉面板**（20 项全量胶囊平铺，本地持久化）：仅作置前醒目高亮，**不过滤隐藏其他贵宾厅**；移动端自动切换为底部浮层（Bottom Sheet）
+- **卡片内联详情**：展开展示机场/航站楼/安检/出发/营业时间/登机口、位置指引（支持**一键复制信息**）、全量设施与餐食标签、儿童政策及服务须知；含“暂时关闭”的贵宾厅自动高亮提醒
+- **收藏夹**：本地持久化保存（基于核心字段的内容指纹 `id`，不受数据排序或扩展字段更新影响），支持仅看收藏、一键收起全部
+- **意见反馈**：点击顶栏「意见反馈」，通过站内接口（`/api/feedback`，Cloudflare Pages Function + KV）直接提交，失败时回退到邮件客户端
+- **更新日志**：点击顶栏「更新日志」，合并展示内置日志（`src/data/changelog.ts`）与 GitHub Releases（本地缓存 30 分钟），离线 PWA 也能正常查看
+- **数据透明**：页脚展示**数据截至时间与来源链接**，并附第三方免责声明
 
-## 页面组件
-
-出问题时可以直接用这些名字定位：
+## 目录结构
 
 ```text
+packages/ui/                自研组件库（@abc-lounge/ui：Button/Input/Select/Card/Collapse/Modal 等）
 src/components/
-  TopBar.tsx            顶栏：标题 + 数据概览 + 更新日志/意见反馈按钮
-  SearchPanel.tsx       查询条件面板容器
-  SearchBar.tsx         搜索框 + 移动端「筛选」折叠开关
-  FilterGrid.tsx        六个筛选下拉/输入
-  ResultMeta.tsx        结果统计行（找到 N 条 + 收藏/收起全部/清空）
-  LoungeList.tsx        结果列表容器（加载/错误/空状态/分页）
-  LoungeCard.tsx        单张贵宾厅卡片（内联展开 + 收藏）
-  LoungeDetail.tsx      卡片内联详情（机场/航站楼/安检/位置指引）
-  FeedbackDialog.tsx    意见反馈弹窗（站内接口提交，邮件兜底）
-  ReleaseNotesDialog.tsx 更新日志弹窗（GitHub Releases + 轻量 markdown）
-  Footer.tsx            页脚：数据时效/来源 + 免责声明
-  ErrorBoundary.tsx     全局错误边界，渲染错误时兜底
+  TopBar.tsx                顶栏：标题 + 数据概览 + 更新日志/意见反馈按钮
+  SearchPanel.tsx           查询条件面板容器
+  SearchBar.tsx             搜索框（支持一键清空）+ 移动端「筛选」折叠开关
+  FilterGrid.tsx            六个筛选下拉/输入
+  ResultMeta.tsx            结果统计行（找到 N 条 + 设施高亮/收藏/收起全部/清空）
+  ServiceFilterDropdown.tsx 「设施高亮」20 项多选下拉面板（移动端底部浮层）
+  LoungeList.tsx            结果列表容器（加载/错误/空状态/分页）
+  LoungeCard.tsx            单张贵宾厅卡片（营业时间/登机口 + 统一设施图标 + 收藏）
+  LoungeDetail.tsx          卡片内联详情（位置指引一键复制 + 设施餐食 + 儿童政策 + 服务须知）
+  FacilityIcons.tsx         设施图标徽章（桌面悬停 / 手机轻触 Tips + 收费 ¥ 标识）
+  FeedbackDialog.tsx        意见反馈弹窗（站内接口提交，邮件兜底）
+  ReleaseNotesDialog.tsx    更新日志弹窗（内置日志 + GitHub Releases 合并渲染）
+  Footer.tsx                页脚：数据时效/来源 + 免责声明
+  ErrorBoundary.tsx         全局错误边界
+src/data/
+  changelog.ts              内置版本更新日志（离线可读）
 src/lib/
-  filters.ts            筛选标签/级联/匹配/失效值校验逻辑
-  url-state.ts          URL 与查询状态双向同步
-  favorites.ts          收藏持久化（内容指纹 id + 旧数字 id 迁移）
-  pinyin-index.ts       拼音索引构建与匹配（动态加载 pinyin-pro）
-  github.ts             Releases 拉取 + 缓存
-  useFocusTrap.ts       弹窗焦点陷阱与焦点归还
-  constants.ts          PAGE_SIZE / 邮箱 / 仓库名等常量
+  facilities.ts             设施图标映射、收费识别、20 项高亮服务配置与本地持久化
+  filters.ts                筛选标签/级联/匹配/失效值校验逻辑
+  url-state.ts              URL 与查询状态双向同步
+  favorites.ts              收藏持久化（内容指纹 id + 旧数字 id 迁移）
+  pinyin-index.ts           拼音索引构建与匹配（动态加载 pinyin-pro）
+  github.ts                 GitHub Releases 拉取 + 缓存
+  constants.ts              PAGE_SIZE / 邮箱 / 仓库名等常量
 functions/api/
-  feedback.ts           反馈接收 Pages Function（KV 存储 + 限流 + 校验）
+  feedback.ts               反馈接收 Pages Function（KV 存储 + 限流 + 校验）
+scripts/
+  update-lounges.py         龙腾接口数据同步、增量详情拉取、安全熔断与 Markdown 对比报告
+  validate-data.mjs         数据完整性与哈希校验
+  generate-static.mjs       构建后生成 dist/lounges.html、dist/sitemap.xml 与 dist/sw.js 预缓存清单
 ```
 
-## 数据
+## 数据与自动同步
 
-当前数据来自 `农业银行贵宾厅列表.xlsx` 中的 `贵宾厅境外机场清单` 工作表，共 1028 条记录。
+当前数据来自农行境外机场贵宾厅对应的龙腾权益网点页面（`categoryType=SL&proCode=SL1184003001&tenantCode=1184`），共 **989 间** 贵宾厅，覆盖 521 座境外机场（含营业时间、登机口提示、设施餐食、儿童政策与服务须知）。
 
-生成后的数据文件位于：
+数据文件位于：
 
-```text
-public/lounges.json
-```
+- `public/lounges.json`：全量贵宾厅数据
+- `public/lounges.meta.json`：来源链接、记录数、SHA-256 哈希与更新时间
 
-`public/lounges.meta.json` 记录最近一次成功更新的入口页、附件 URL、工作表、记录数和内容哈希；前端页脚会展示其中的更新时间。
+每条记录的 `id` 由核心 10 字段计算内容指纹（前 12 位），不随行序或扩展字段变化，确保本地收藏长期稳定指向同一间贵宾厅。
 
-每条记录的 `id` 是**内容指纹**（全部字段哈希的前 12 位），不随上游表格行序变化，收藏可以长期稳定指向同一间贵宾厅。旧版本的数字收藏（行号）会在首次加载时自动迁移。
+### 本地检查与更新数据
 
-### 更新数据
-
-仓库内的维护器定义位于 `.codex/agents/abc-lounge-maintainer.md`。它从农行公开活动页自动发现 Excel 附件，并在表头、必填字段、机场代码与最低记录数都通过校验后，才原子更新静态数据。
-
-先做只读检查：
+仅检查上游是否有更新（退出码 `2` 表示发现变更，`0` 表示无变化）：
 
 ```bash
 npm run check-data
 ```
 
-发现更新（退出码为 `2`）后写入数据：
+增量更新数据（复用未变动贵宾厅的详情缓存，仅对新增/变动项拉取详情）：
 
 ```bash
 npm run update-data
 npm run build
 ```
 
-下载、格式或校验失败时，维护器会退出且不会覆盖现有数据。默认来源为农行的“指定高端产品专享境外机场贵宾厅”页面；以页面所链接的最新 `.xlsx` 为准。
+如需全量刷新所有贵宾厅的营业时间与设施详情，或输出对比报告：
 
-此外，`.github/workflows/data-check.yml` 每周一自动运行 `check-data`：发现上游更新时创建 Issue 提醒（已有同标题的未处理提醒时不重复创建）。
+```bash
+python3 scripts/update-lounges.py --refresh-details --diff-out diff.md
+```
+
+脚本内置安全熔断：记录数低于 `100` 或单次记录骤降超过 `15%` 时自动中止发布（确需放行可传 `--allow-large-drop`）。
+
+### 每周自动巡检与提 PR
+
+`.github/workflows/data-check.yml` 每周一 `09:00 UTC`（北京时间周一 `17:00`）自动执行（也支持手动 `workflow_dispatch`）：
+
+1. 拉取龙腾最新数据并生成增删/更名/字段变更对比报告；
+2. 无数据变化则直接退出；有变化时运行 `node scripts/validate-data.mjs` 校验；
+3. 自动推送到 `chore/update-lounges` 分支并创建/更新 Pull Request，PR 描述即本次完整对比报告。
+
+> 需在 GitHub 仓库 **Settings → Actions → General → Workflow permissions** 中勾选 **Allow GitHub Actions to create and approve pull requests**。
 
 ### 数据完整性校验
 
@@ -88,70 +107,65 @@ npm run build
 node scripts/validate-data.mjs
 ```
 
-校验记录数下限、必填字段、三字码格式、id 唯一性、与 `lounges.meta.json` 的记录数/哈希一致性。CI 每次运行，防止手工改坏数据后被发布。
+校验记录数下限、必填与扩展字段类型、三字码格式、`id` 唯一性，以及 `lounges.meta.json` 的记录数与 SHA-256 一致性。
 
 ## 反馈接口
 
 `functions/api/feedback.ts` 部署为 `/api/feedback`（Cloudflare Pages Function）：
 
-- POST JSON `{ content, contact, context }`，校验长度后写入 KV（binding `FEEDBACK`，命名空间已在账户内创建，见 `wrangler.jsonc`）
+- POST JSON `{ content, contact, context }`，校验长度后写入 Cloudflare KV（binding `FEEDBACK`，见 `wrangler.jsonc`）
 - 同一 IP 60 秒限提交一次
-- 查看反馈：`npx wrangler kv key list --binding FEEDBACK` / `npx wrangler kv key get <key> --binding FEEDBACK`
+- 命令行查看反馈：
+  ```bash
+  npx wrangler kv key list --namespace-id 30e256df9cf84b6b9e3407842e42966b --remote
+  npx wrangler kv key get "<key>" --namespace-id 30e256df9cf84b6b9e3407842e42966b --remote
+  ```
 
-## 开发
+## 访问统计（Cloudflare Web Analytics）
 
-安装依赖：
+`public/_headers` 已在 CSP 中放行 `https://static.cloudflareinsights.com` 与 `https://cloudflareinsights.com`，支持以下任一方式零改造开启统计（可查看每日 UV/PV 与国家/地区分布）：
+
+1. **推荐（一键开启）**：在 Cloudflare Dashboard → **Workers & Pages → `lounge-finder` → Metrics** 点击 **Enable Web Analytics**。
+2. **环境变量注入**：在 Cloudflare Pages 环境变量中配置 `VITE_CF_ANALYTICS_TOKEN`，`vite.config.ts` 会在构建时自动注入探针脚本。
+
+## 开发与部署
 
 ```bash
+# 安装依赖
 npm install
-```
 
-启动本地开发服务：
-
-```bash
+# 启动本地开发服务（自动构建 @abc-lounge/ui）
 npm run dev
-```
 
-运行单元测试（vitest，覆盖筛选/收藏/URL 状态/拼音索引）：
-
-```bash
+# 运行单元测试（vitest）
 npm test
-```
 
-生产构建：
+# 代码规范、格式与类型检查
+npm run lint
+npx prettier --check .
+npx tsc --noEmit
 
-```bash
+# 生产构建（含组件库、静态列表与 SW 预缓存清单注入）
 npm run build
 ```
 
-部署到 Cloudflare Pages：
-
-```bash
-npm run deploy
-```
-
-默认 Pages 项目名为 `abc-lounge-finder`，配置见 `wrangler.jsonc`（含 `FEEDBACK` KV 绑定）。
+线上站点托管在 Cloudflare Pages（项目名 **`lounge-finder`**），已绑定本仓库 `main` 分支自动构建部署；合并 PR 到 `main` 后约 1 分钟自动更新至 `https://lounge.anserlabs.com`。
 
 ## 技术栈
 
-- TypeScript
-- React
-- Vite
-- vitest
-- Cloudflare Pages（Pages Functions + KV）
+- TypeScript / React 19 / Vite 7
+- `@abc-lounge/ui`（npm workspace 本地组件库）
+- Vitest / ESLint / Prettier
+- Cloudflare Pages（Pages Functions + KV + Web Analytics）
 
-## SEO / 离线（PWA）
+## SEO / iOS 兼容 / 离线（PWA）
 
-- 构建时由 `scripts/generate-static.mjs` 额外生成：
-  - `dist/lounges.html`：全量贵宾厅静态列表页，供搜索引擎收录和无 JavaScript 环境浏览（`index.html` 的 noscript 中也有入口）
-  - `dist/sitemap.xml`：站点地图，配合 `public/robots.txt` 提交给搜索引擎
-- `index.html` 包含 favicon、theme-color、Open Graph meta 和 JSON-LD（WebSite + SearchAction）结构化数据
-- `public/_headers` 提供 CSP 等安全响应头（JSON-LD 内联脚本以 sha256 哈希放行）
-- PWA：`public/manifest.webmanifest` + `public/sw.js`（Service Worker）
-  - 页面导航和数据文件（`lounges.json` / `lounges.meta.json`）：network-first（4 秒超时），机场弱网/离线时尽快回退缓存
-  - 静态资源：cache-first + 后台更新
-  - 图标提供 192/512 PNG（含 maskable）与 `apple-touch-icon`，兼容 iOS 添加到主屏幕
-  - 仅在 production 构建中注册（见 `src/main.tsx`）
+- 构建时由 `scripts/generate-static.mjs` 自动生成与注入：
+  - `dist/lounges.html`：全量贵宾厅静态列表页，供搜索引擎收录与无 JS 环境浏览
+  - `dist/sitemap.xml`：站点地图（主域名 `https://lounge.anserlabs.com`）
+  - `dist/sw.js`：自动扫描并注入本次构建的 `dist/assets/*.{js,css}` 到 `PRECACHE_URLS`，同时生成动态 `CACHE` 版本号，实现**首次访问后即可完整离线查询**
+- iOS 适配：`viewport-fit=cover`、`env(safe-area-inset-*)` 刘海屏/底部横条安全区、Apple PWA Meta、移动端输入框 `16px` 防自动缩放
+- `public/_headers` 提供 CSP 安全头，并对 `/sw.js`、`/lounges.json`、`/lounges.meta.json` 设置 `Cache-Control: no-cache`，确保恢复联网后自动更新至最新版本
 
 ## License
 
