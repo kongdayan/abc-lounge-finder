@@ -7,6 +7,16 @@
 - https://lounge.anserlabs.com
 - https://abc-lounge-finder.pages.dev
 
+## 界面预览
+
+|               桌面端首页与多维筛选               |                      拼音检索与卡片内联详情                       |
+| :----------------------------------------------: | :---------------------------------------------------------------: |
+| ![桌面端首页](docs/screenshots/desktop-home.png) | ![拼音检索与卡片详情](docs/screenshots/desktop-search-detail.png) |
+
+<p align="center">
+  <img src="docs/screenshots/mobile-search.png" alt="移动端三字码查询与设施图标" width="320" />
+</p>
+
 ## 功能
 
 - **快速检索**：支持按城市、机场、机场三字码、贵宾厅名称、位置指引、营业时间与设施关键词搜索；**支持拼音搜索**（如 `dongjing` 命中「东京」，拼音索引延迟构建、单独分包，不影响首屏）

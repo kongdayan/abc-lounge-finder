@@ -3,6 +3,21 @@ import type { ReleaseInfo } from "../lib/github";
 /** 内置更新日志：保证离线 PWA 或尚未发布 GitHub Release 时也能正常查看历史更新 */
 export const BUILTIN_RELEASES: ReleaseInfo[] = [
   {
+    tag_name: "v2.2.0",
+    name: "首屏加载、离线弱网秒开与检索响应全面提速",
+    published_at: "2026-12-09T03:30:00Z",
+    html_url: "https://github.com/kongdayan/abc-lounge-finder/releases/tag/v2.2.0",
+    body: [
+      "### 加载与离线弱网提速",
+      "- 首页增加 `/lounges.json` 与 `/lounges.meta.json` 预加载（`preload`），与主脚本并行下载，消除首屏串行请求瀑布流",
+      "- Service Worker 升级为 **Stale-While-Revalidate**：二次访问与机场弱网场景下直接秒出本地缓存，同时后台静默刷新最新数据",
+      "- 构建期剔除 `dist/lounges.json` 冗余 `searchText`（客户端一次性按需补全），并预生成紧凑拼音索引 `dist/pinyin-index.json`、彻底移除浏览器端 302 KB `pinyin-pro` 分包与主线程转拼音计算（JS + 数据总 gzip 体积下降 **37.8%**）",
+      "### 交互响应与稳定性",
+      "- 修复生产构建重复打包两份 React 的问题（配置 `resolve.dedupe`），减小主包体积并消除运行时钩子异常",
+      "- 搜索与高亮接入 React 19 `useDeferredValue`，URL 同步增加 150ms 防抖，卡片接入 `React.memo` 与稳定回调（展开/收藏单卡不再触发其余卡片重渲染），中文排序复用 `Intl.Collator`",
+    ].join("\n"),
+  },
+  {
     tag_name: "v2.1.0",
     name: "龙腾实时数据源 + 页面重构、iOS/PWA 与访问统计支持",
     published_at: "2026-12-07T08:30:00Z",
