@@ -1,12 +1,11 @@
 /* 农行贵宾厅查询 Service Worker
  * 策略：
  *  - 安装时预缓存首页、manifest、贵宾厅数据与元信息，确保首次访问后即可离线使用（含 iOS PWA）
- *  - 页面导航：network-first（4 秒超时），离线/弱网时回退到上次缓存的页面
- *  - lounges.json / lounges.meta.json：network-first（4 秒超时），有网尽量拿最新，机场弱网/离线秒回缓存
+ *  - 页面导航与贵宾厅数据/元信息：stale-while-revalidate，立即返回缓存并在后台更新
+ *  - 未缓存的导航/数据走网络，离线导航回退到预缓存首页
  *  - 其余同源静态资源（js/css/svg/png）：cache-first + 后台静默更新
  */
-const CACHE = "abc-lounge-v3";
-const NETWORK_TIMEOUT_MS = 4000;
+const CACHE = "abc-lounge-v4";
 const PRECACHE_URLS = ["/", "/manifest.webmanifest", "/lounges.json", "/lounges.meta.json"];
 
 self.addEventListener("install", (event) => {
@@ -29,36 +28,35 @@ self.addEventListener("activate", (event) => {
   );
 });
 
-/** fetch 超时包装：机场公共 WiFi 常见“连着但极慢”，超时后尽快回退缓存而不是干等 */
-function fetchWithTimeout(request) {
-  return new Promise((resolve, reject) => {
-    const timer = setTimeout(() => reject(new Error("network timeout")), NETWORK_TIMEOUT_MS);
-    fetch(request).then(
-      (response) => {
-        clearTimeout(timer);
-        resolve(response);
-      },
-      (error) => {
-        clearTimeout(timer);
-        reject(error);
-      },
-    );
-  });
-}
-
-async function networkFirst(request, fallbackCacheMatch) {
-  try {
-    const response = await fetchWithTimeout(request);
+async function staleWhileRevalidate(event, fallbackCacheMatch) {
+  const { request } = event;
+  const cachePromise = caches.open(CACHE);
+  const cachedPromise = cachePromise.then((cache) => cache.match(request));
+  const networkResponse = fetch(request).then(async (response) => {
     if (response.ok) {
-      const cache = await caches.open(CACHE);
-      cache.put(request, response.clone());
+      const cache = await cachePromise;
+      // 缓存写入失败（如存储空间不足）仍可返回成功的网络响应。
+      await cache.put(request, response.clone()).catch(() => {});
     }
     return response;
+  });
+  // 保持 SW 存活直到后台更新完成；离线失败静默处理。
+  event.waitUntil(
+    networkResponse.then(
+      () => {},
+      () => {},
+    ),
+  );
+
+  const cached = await cachedPromise;
+  if (cached) return cached;
+
+  try {
+    return await networkResponse;
   } catch {
-    const cached = await caches.match(request);
-    if (cached) return cached;
     if (fallbackCacheMatch) {
-      const fallback = await caches.match(fallbackCacheMatch);
+      const cache = await cachePromise;
+      const fallback = await cache.match(fallbackCacheMatch);
       if (fallback) return fallback;
     }
     return new Response("离线且无缓存", { status: 503, statusText: "Offline" });
@@ -94,12 +92,12 @@ self.addEventListener("fetch", (event) => {
   if (url.pathname.startsWith("/api/")) return;
 
   if (request.mode === "navigate") {
-    event.respondWith(networkFirst(request, "/"));
+    event.respondWith(staleWhileRevalidate(event, "/"));
     return;
   }
 
   if (url.pathname === "/lounges.json" || url.pathname === "/lounges.meta.json") {
-    event.respondWith(networkFirst(request));
+    event.respondWith(staleWhileRevalidate(event));
     return;
   }
 

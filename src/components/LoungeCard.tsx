@@ -1,3 +1,4 @@
+import { memo } from "react";
 import { ChevronDown, Clock, Heart, Signpost } from "lucide-react";
 import { Button, Card, Collapse, Tag } from "@abc-lounge/ui";
 import type { Lounge } from "../types";
@@ -19,7 +20,7 @@ type LoungeCardProps = {
 const CLOSED_PATTERN = /暂时关闭|暂停/;
 
 /** 单条贵宾厅卡片：名称完整展示，底部统一展示设施图标并高亮用户关心的服务 */
-export function LoungeCard({
+export const LoungeCard = memo(function LoungeCard({
   lounge,
   query,
   caredServices,
@@ -138,4 +139,4 @@ export function LoungeCard({
       />
     </Card>
   );
-}
+});

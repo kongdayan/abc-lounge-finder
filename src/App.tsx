@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useDeferredValue, useEffect, useMemo, useState } from "react";
 import type { FilterKey, Lounge, LoungesMeta } from "./types";
 import { PAGE_SIZE } from "./lib/constants";
 import {
@@ -45,6 +45,7 @@ export function App() {
   const [loadError, setLoadError] = useState("");
   const [reloadKey, setReloadKey] = useState(0);
   const [query, setQuery] = useState(initial.query);
+  const deferredQuery = useDeferredValue(query);
   const [filters, setFilters] = useState<Record<FilterKey, string>>(initial.filters);
   const [selectedServices, setSelectedServices] =
     useState<Set<ServiceFilterKey>>(loadCaredServices);
@@ -62,12 +63,15 @@ export function App() {
     (controller: { cancelled: boolean }) => {
       const base = import.meta.env.BASE_URL;
       Promise.all([
-        fetch(`${base}lounges.json`).then((response) => {
-          if (!response.ok) throw new Error(`HTTP ${response.status}`);
-          return response.json() as Promise<Lounge[]>;
-        }),
+        // 与 head 中 crossorigin="anonymous" 的 fetch preload 保持一致，复用首屏请求。
+        fetch(`${base}lounges.json`, { mode: "cors", credentials: "same-origin" }).then(
+          (response) => {
+            if (!response.ok) throw new Error(`HTTP ${response.status}`);
+            return response.json() as Promise<Lounge[]>;
+          },
+        ),
         // 元信息只用于展示数据时效，拉取失败不影响主流程
-        fetch(`${base}lounges.meta.json`)
+        fetch(`${base}lounges.meta.json`, { mode: "cors", credentials: "same-origin" })
           .then((response) => (response.ok ? (response.json() as Promise<LoungesMeta>) : null))
           .catch(() => null),
       ])
@@ -98,7 +102,8 @@ export function App() {
 
   // URL 与查询状态双向同步：筛选/搜索变化写回 URL，便于分享链接
   useEffect(() => {
-    writeStateToUrl(query, filters);
+    const timer = window.setTimeout(() => writeStateToUrl(query, filters), 150);
+    return () => window.clearTimeout(timer);
   }, [query, filters]);
 
   // 收藏持久化到本地（个人设备，不随 URL 分享）
@@ -132,7 +137,7 @@ export function App() {
     };
   }, [loading, loadError, lounges]);
 
-  const normalizedQuery = query.trim().toLowerCase();
+  const normalizedQuery = deferredQuery.trim().toLowerCase();
   const filtered = useMemo(() => {
     return lounges.filter((item) => {
       const textMatch =
@@ -170,8 +175,13 @@ export function App() {
     Object.values(filters).filter((value) => value.trim()).length +
     (query.trim() ? 1 : 0) +
     (favoritesOnly ? 1 : 0);
-  const countries = new Set(lounges.map((item) => item.country)).size;
-  const cities = new Set(lounges.map((item) => item.city)).size;
+  const { countries, cities } = useMemo(
+    () => ({
+      countries: new Set(lounges.map((item) => item.country)).size,
+      cities: new Set(lounges.map((item) => item.city)).size,
+    }),
+    [lounges],
+  );
 
   const visible = filtered.slice(0, visibleCount);
 
@@ -214,13 +224,13 @@ export function App() {
     setVisibleCount(PAGE_SIZE);
   }
 
-  function toggleExpand(id: string) {
+  const toggleExpand = useCallback((id: string) => {
     setExpandedIds((current) => toggleInSet(current, id));
-  }
+  }, []);
 
-  function toggleFavorite(id: string) {
+  const toggleFavorite = useCallback((id: string) => {
     setFavoriteIds((current) => toggleInSet(current, id));
-  }
+  }, []);
 
   function collapseAll() {
     setExpandedIds(new Set());
@@ -268,7 +278,7 @@ export function App() {
           totalCount={filtered.length}
           hasData={lounges.length > 0}
           favoritesOnly={favoritesOnly}
-          query={query}
+          query={deferredQuery}
           caredServices={selectedServices}
           expandedIds={expandedIds}
           favoriteIds={favoriteIds}

@@ -1,5 +1,7 @@
 import type { FilterKey, Lounge } from "../types";
 
+const zhCollator = new Intl.Collator("zh-Hans-CN");
+
 export const filterLabels: Record<FilterKey, string> = {
   continent: "区域",
   country: "国家/地区",
@@ -40,7 +42,7 @@ export function getOptions(key: FilterKey, source: Lounge[]) {
     const value = item[key];
     if (value) values.add(value);
   });
-  return Array.from(values).sort((a, b) => a.localeCompare(b, "zh-Hans-CN"));
+  return Array.from(values).sort(zhCollator.compare);
 }
 
 export function matchesFilter(item: Lounge, key: FilterKey, value: string) {

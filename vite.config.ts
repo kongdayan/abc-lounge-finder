@@ -29,6 +29,9 @@ function cloudflareAnalyticsPlugin(): Plugin {
 
 export default defineConfig({
   plugins: [react(), cloudflareAnalyticsPlugin()],
+  resolve: {
+    dedupe: ["react", "react-dom"],
+  },
   // @abc-lounge/ui 以构建产物（dist ESM + CSS）被 workspace 链接消费：
   // 排除出依赖预构建，使其作为普通文件被 watch（ui 包 rebuild 后 HMR 即时生效），
   // 同时避免 dev 与 build 之间的缓存不一致。
