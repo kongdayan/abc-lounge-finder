@@ -16,7 +16,14 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { buildPinyinIndex } from "../../scripts/pinyin-builder.mjs";
 
 const root = fileURLToPath(new URL("../../", import.meta.url));
-const rows = JSON.parse(readFileSync(join(root, "public/lounges.json"), "utf8")).slice(0, 2);
+const lounges = JSON.parse(readFileSync(join(root, "public/lounges.json"), "utf8"));
+const overseasSample = lounges.find((row) => row.scope === "overseas");
+const domesticSample = lounges.find((row) => row.scope === "domestic");
+if (!overseasSample || !domesticSample) {
+  throw new Error("静态构建测试需要真实的国内和境外样本");
+}
+// 从本地快照按范围选取真实样本，不依赖记录排序或上游是否可访问。
+const rows = [overseasSample, domesticSample];
 let fixture;
 let swSource;
 
@@ -64,7 +71,12 @@ describe("static data build", () => {
     ]) {
       expect(swSource).toContain(JSON.stringify(url));
     }
-    expect(readFileSync(join(fixture, "dist/lounges.html"), "utf8")).toContain(rows[0].code);
+    const staticPage = readFileSync(join(fixture, "dist/lounges.html"), "utf8");
+    expect(staticPage).toContain(rows[0].code);
+    expect(staticPage).toContain("全球机场贵宾厅");
+    expect(staticPage).toContain("龙腾权益网点（国内 + 境外）");
+    expect(compact.some((row) => row.scope === "domestic")).toBe(true);
+    expect(compact.some((row) => row.cards.includes("abc-visa"))).toBe(true);
     expect(readFileSync(join(fixture, "dist/sitemap.xml"), "utf8")).toContain("/lounges.html");
   });
 
@@ -89,7 +101,12 @@ function serviceWorker(source) {
   const origin = "https://lounge.test";
   const key = (request) =>
     new URL(typeof request === "string" ? request : request.url, origin).href;
-  const fetch = vi.fn(async () => new Response(JSON.stringify({ t1: "dongjing" })));
+  const fetch = vi.fn(async (request) => {
+    const url = new URL(typeof request === "string" ? request : request.url, origin);
+    return new Response(
+      JSON.stringify(url.pathname === "/lounges.json" ? rows : { t1: "dongjing" }),
+    );
+  });
   const cache = {
     match: async (request) => storage.get(key(request))?.clone(),
     put: async (request, response) => {
@@ -143,6 +160,20 @@ describe("offline pinyin search cache", () => {
     sw.fetch.mockRejectedValue(new Error("offline"));
     const { response, updated } = sw.request("/pinyin-index.json");
     expect(await (await response).json()).toEqual({ t1: "dongjing" });
+    await updated;
+  });
+
+  it("国内/境外完整数据及卡种映射在安装后可离线读取", async () => {
+    const sw = serviceWorker(swSource);
+    await sw.install();
+    sw.fetch.mockRejectedValue(new Error("offline"));
+    const { response, updated } = sw.request("/lounges.json");
+    const offline = await (await response).json();
+    expect(offline).toEqual(rows);
+    expect(offline.some((row) => row.scope === "domestic" && row.cards.length === 0)).toBe(true);
+    expect(offline.some((row) => row.scope === "overseas" && row.cards.includes("abc-visa"))).toBe(
+      true,
+    );
     await updated;
   });
 

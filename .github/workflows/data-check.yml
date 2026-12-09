@@ -51,7 +51,7 @@ jobs:
         run: |
           BRANCH="chore/update-lounges"
           DATE=$(date -u +%Y-%m-%d)
-          TITLE="chore(data): 更新农行境外贵宾厅列表 (${DATE})"
+          TITLE="chore(data): 更新全球机场贵宾厅列表 (${DATE})"
 
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"

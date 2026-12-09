@@ -1,3 +1,4 @@
+import type { Lounge } from "../types";
 import { FAVORITES_KEY } from "./constants";
 
 type RawFavorites = unknown[];
@@ -38,5 +39,24 @@ export function toggleInSet<T>(set: Set<T>, id: T): Set<T> {
   const next = new Set(set);
   if (next.has(id)) next.delete(id);
   else next.add(id);
+  return next;
+}
+
+/** legacyId 独立于新数据行序；旧离线快照才使用原行号回退。 */
+export function migrateLegacyFavorites(
+  items: readonly (Pick<Lounge, "id" | "legacyId"> & Partial<Pick<Lounge, "scope">>)[],
+  current: Set<string>,
+  legacy: readonly number[],
+): Set<string> {
+  if (legacy.length === 0) return current;
+  const next = new Set(current);
+  const mapped = items.some((item) => item.legacyId !== undefined || item.scope !== undefined);
+  const byNumber = new Map(
+    items.map((item, index) => [mapped ? item.legacyId : index + 1, item.id]),
+  );
+  for (const row of legacy) {
+    const id = byNumber.get(row);
+    if (id) next.add(id);
+  }
   return next;
 }

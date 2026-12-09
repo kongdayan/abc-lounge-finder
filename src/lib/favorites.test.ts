@@ -55,3 +55,26 @@ describe("favorites", () => {
     expect(loadLegacyNumericIds()).toEqual([]);
   });
 });
+
+import { migrateLegacyFavorites } from "./favorites";
+
+describe("global expansion favorite compatibility", () => {
+  it("新增国内数据插入/重排后，数字收藏不会错误指向新贵宾厅", () => {
+    const items = [
+      { id: "domestic" },
+      { id: "old-second", legacyId: 2 },
+      { id: "old-first", legacyId: 1 },
+    ];
+    const saved = new Set(["existing-fingerprint"]);
+    expect(migrateLegacyFavorites(items, saved, [1, 2, 999])).toEqual(
+      new Set(["existing-fingerprint", "old-first", "old-second"]),
+    );
+    expect(saved).toEqual(new Set(["existing-fingerprint"]));
+    expect(migrateLegacyFavorites(items, saved, [])).toBe(saved);
+  });
+  it("旧离线快照继续支持原行号迁移", () => {
+    expect(migrateLegacyFavorites([{ id: "old-a" }, { id: "old-b" }], new Set(), [2])).toEqual(
+      new Set(["old-b"]),
+    );
+  });
+});

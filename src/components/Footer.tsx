@@ -19,12 +19,27 @@ export function Footer({ meta }: FooterProps) {
           数据截至 <time dateTime={meta.updatedAt}>{formatDate(meta.updatedAt)}</time> · 共{" "}
           {meta.records} 间 · 来源：
           <a href={meta.sourcePage} target="_blank" rel="noreferrer">
-            农行境外贵宾厅（龙腾权益网点）
+            龙腾权益网点（
+            {meta.sources?.some((source) => source.scope === "domestic") ? "国内 + 境外" : "境外"}）
           </a>
+          {meta.sources && (
+            <span>
+              {" · 权益清单："}
+              {meta.sources.map((source, index) => (
+                <span key={source.id}>
+                  {index > 0 && " / "}
+                  <a href={source.sourcePage} target="_blank" rel="noreferrer">
+                    {source.name}
+                  </a>
+                  {`（${source.records} 间）`}
+                </span>
+              ))}
+            </span>
+          )}
         </p>
       )}
       <p>
-        本站为第三方便利查询工具，支持添加到手机主屏幕离线使用；权益范围与使用条件请以中国农业银行官方说明及机场现场为准。
+        本站为第三方便利查询工具，支持添加到手机主屏幕离线使用；权益范围与使用条件请以发卡行与渠道官方说明及机场现场为准。
       </p>
     </footer>
   );

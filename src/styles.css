@@ -70,19 +70,12 @@ p {
 
 /* ===== 顶栏：紧凑不挤压，桌面与移动端均完整展示标题 ===== */
 .topbar {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 4px 10px;
   padding: 2px 2px 4px;
   flex-shrink: 0;
-}
-
-.topbar-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  min-width: 0;
 }
 
 .topbar h1 {
@@ -95,6 +88,8 @@ p {
 }
 
 .topbar-stats {
+  grid-column: 1 / -1;
+  grid-row: 2;
   display: inline-flex;
   align-items: center;
   flex-wrap: wrap;
@@ -105,6 +100,8 @@ p {
 }
 
 .topbar-actions {
+  grid-column: 2;
+  grid-row: 1;
   display: flex;
   align-items: center;
   gap: 8px;
@@ -140,6 +137,95 @@ p {
   display: contents;
 }
 
+.program-filters {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.8fr);
+  gap: 10px;
+  margin-top: 10px;
+}
+
+/* 桌面主查询行：搜索占剩余宽度，范围与卡片使用内联标签。 */
+@media (min-width: 820px) {
+  .app-shell {
+    padding-top: calc(10px + env(safe-area-inset-top));
+    padding-bottom: calc(10px + env(safe-area-inset-bottom));
+    gap: 8px;
+  }
+
+  .topbar {
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    align-items: baseline;
+    gap: 12px;
+    padding: 0 2px;
+  }
+
+  .topbar-stats {
+    grid-column: 2;
+    grid-row: 1;
+    gap: 4px;
+    font-size: 12px;
+  }
+
+  .topbar-actions {
+    grid-column: 3;
+    align-self: center;
+  }
+
+  .topbar-actions button {
+    height: 32px;
+    padding-top: 0;
+    padding-bottom: 0;
+  }
+
+  .search-panel {
+    padding: 10px 14px;
+  }
+
+  .search-primary-row {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+  }
+
+  .search-row {
+    flex: 1;
+    min-width: 0;
+  }
+
+  .search-input {
+    min-height: 42px;
+    font-size: 16px;
+    padding-left: 10px;
+    padding-right: 10px;
+  }
+
+  .program-filters {
+    flex: 0 0 352px;
+    grid-template-columns: 112px minmax(0, 1fr);
+    gap: 8px;
+    margin-top: 0;
+  }
+
+  .program-filter-field {
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: center;
+  }
+
+  .program-filter-field > label {
+    white-space: nowrap;
+  }
+}
+
+.program-filters > * {
+  min-width: 0;
+}
+
+.program-tag {
+  padding: 2px 6px;
+  font-size: 11px;
+  white-space: nowrap;
+}
+
 .filters {
   display: grid;
   grid-template-columns: repeat(6, minmax(0, 1fr));
@@ -149,6 +235,22 @@ p {
 
 .filters > * {
   min-width: 0;
+}
+
+@media (min-width: 820px) {
+  .filters {
+    gap: 8px;
+    margin-top: 8px;
+  }
+
+  .filters > * {
+    row-gap: 4px;
+  }
+
+  .filters .filter-input,
+  .filters .filter-select button[aria-haspopup="listbox"] {
+    height: 34px;
+  }
 }
 
 /* ===== 关心服务多选下拉面板（胶囊排列） ===== */
@@ -293,6 +395,20 @@ p {
   display: flex;
   flex-wrap: wrap;
   gap: 6px;
+}
+
+@media (min-width: 820px) {
+  .result-meta {
+    margin-top: 8px;
+    padding-top: 8px;
+  }
+
+  .result-meta-actions > button,
+  .service-dropdown-trigger {
+    height: 32px;
+    padding-top: 0;
+    padding-bottom: 0;
+  }
 }
 
 .favorite-filter-button.active {
@@ -1190,6 +1306,13 @@ mark {
   font-weight: 600;
 }
 
+@media (min-width: 820px) {
+  .site-footer {
+    padding-top: 6px;
+    line-height: 1.5;
+  }
+}
+
 /* ===== 键盘可见焦点环 ===== */
 :focus-visible {
   outline: 2px solid var(--brand);
@@ -1204,5 +1327,17 @@ mark {
   *::after {
     transition-duration: 0.01ms !important;
     animation-duration: 0.01ms !important;
+  }
+}
+
+@media (max-width: 480px) {
+  .topbar-action-label {
+    display: none;
+  }
+
+  .topbar-actions button {
+    width: 34px;
+    height: 34px;
+    padding: 8px;
   }
 }

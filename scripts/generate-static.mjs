@@ -60,11 +60,11 @@ const html = `<!doctype html>
     <meta name="theme-color" content="#2f7051" />
     <meta
       name="description"
-      content="农业银行境外机场贵宾厅完整列表：${lounges.length} 间贵宾厅，含机场三字码、航站楼、安检类型、出发类型与位置指引。"
+      content="全球机场贵宾厅完整列表（国内 + 境外）：${lounges.length} 间贵宾厅，含机场三字码、航站楼、安检类型、出发类型与位置指引。"
     />
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
     <link rel="canonical" href="${origin}/lounges.html" />
-    <title>农行境外机场贵宾厅完整列表 - 农行贵宾厅查询</title>
+    <title>全球机场贵宾厅完整列表 - 全球机场贵宾厅查询</title>
     <style>
       body {
         margin: 0;
@@ -140,7 +140,7 @@ const html = `<!doctype html>
   </head>
   <body>
     <div class="wrap">
-      <h1>农行境外机场贵宾厅完整列表</h1>
+      <h1>全球机场贵宾厅完整列表</h1>
       <p class="hint">
         共 ${lounges.length} 间贵宾厅。需要搜索或筛选？请使用
         <a href="/">主站</a>（支持按城市、机场、三字码、贵宾厅名称搜索）。
@@ -165,7 +165,7 @@ ${rows}
           </tbody>
         </table>
       </div>
-      <footer>数据来源：农业银行贵宾厅列表（境外机场清单），由构建脚本自动生成。</footer>
+      <footer>数据来源：龙腾权益网点（国内 + 境外）。本站为第三方查询工具，权益以发卡行、渠道官方说明及机场现场为准。</footer>
     </div>
   </body>
 </html>

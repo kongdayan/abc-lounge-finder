@@ -1,8 +1,8 @@
 {
   "id": "/",
-  "name": "农行贵宾厅查询",
+  "name": "全球机场贵宾厅查询",
   "short_name": "贵宾厅查询",
-  "description": "农业银行境外机场贵宾厅快速查询，离线可用",
+  "description": "全球机场贵宾厅查询（国内 + 境外），离线可用",
   "lang": "zh-CN",
   "start_url": "/",
   "scope": "/",

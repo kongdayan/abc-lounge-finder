@@ -16,7 +16,7 @@ export function FilterGrid({ filters, options, onFilterChange }: FilterGridProps
         key === "code" ? (
           <Field label={filterLabels[key]} key={key}>
             <Input
-              className="w-full min-w-0"
+              className="filter-input w-full min-w-0"
               value={filters.code}
               onChange={(event) => onFilterChange("code", event.target.value.toUpperCase())}
               placeholder="如 PEK"
@@ -29,6 +29,7 @@ export function FilterGrid({ filters, options, onFilterChange }: FilterGridProps
         ) : (
           <Field label={filterLabels[key]} key={key}>
             <Select
+              className="filter-select"
               value={filters[key]}
               onChange={(value) => onFilterChange(key, value)}
               options={options[key].map((value) => ({ label: value, value }))}

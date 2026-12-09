@@ -1,4 +1,4 @@
-/* 农行贵宾厅查询 Service Worker
+/* 全球机场贵宾厅查询 Service Worker
  * 策略：
  *  - 安装时预缓存首页、manifest、贵宾厅数据与元信息，确保首次访问后即可离线使用（含 iOS PWA）
  *  - 页面导航、贵宾厅数据/元信息与拼音索引：stale-while-revalidate，立即返回缓存并在后台更新

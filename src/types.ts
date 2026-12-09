@@ -1,6 +1,13 @@
+import type { ChannelId } from "./data/programs";
+
 export type Lounge = {
   /** 内容指纹（由核心 10 字段哈希得出），不随行序或扩展字段变化，收藏可长期稳定指向同一间贵宾厅 */
   id: string;
+  scope: "domestic" | "overseas";
+  channels: ChannelId[];
+  cards: string[];
+  /** 扩容前的行号，仅用于迁移最早版本的数字收藏；后续排序不改变此值。 */
+  legacyId?: number;
   continent: string;
   country: string;
   city: string;
@@ -30,10 +37,25 @@ export type FilterKey =
 /** 数据文件的元信息（来源、记录数、更新时间），由数据维护脚本生成 */
 export type LoungesMeta = {
   sourcePage: string;
+  sources?: {
+    id: string;
+    name: string;
+    scope: Lounge["scope"];
+    channel: ChannelId;
+    card: string | null;
+    sourcePage: string;
+    airports: number;
+    records: number;
+  }[];
   sourceApi?: string;
   sourceWorkbook?: string;
   worksheet?: string;
   records: number;
   sha256: string;
   updatedAt: string;
+};
+
+export type ProgramFilters = {
+  scope: "" | Lounge["scope"];
+  card: string;
 };

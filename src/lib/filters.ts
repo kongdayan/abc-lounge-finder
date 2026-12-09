@@ -1,11 +1,22 @@
-import type { FilterKey, Lounge } from "../types";
+import type { FilterKey, Lounge, ProgramFilters } from "../types";
 
 const zhCollator = new Intl.Collator("zh-Hans-CN");
 
 /** public 源数据保留 searchText；构建产物可省略，加载时仅补全一次。 */
-export type LoungeData = Omit<Lounge, "searchText"> & { searchText?: string };
+export type LoungeData = Omit<Lounge, "searchText" | "scope" | "channels" | "cards"> &
+  Partial<Pick<Lounge, "searchText" | "scope" | "channels" | "cards">>;
+
+export const emptyPrograms: ProgramFilters = { scope: "", card: "" };
+
+export function matchesProgram(item: Lounge, { scope, card }: ProgramFilters) {
+  return (!scope || item.scope === scope) && (!card || item.cards.includes(card));
+}
 
 export function withSearchText(lounge: LoungeData): Lounge {
+  // 新 SW 接管旧页面或离线升级时，缓存仍可能是原版境外快照。
+  if (!lounge.scope || !lounge.channels || !lounge.cards) {
+    lounge = { scope: "overseas", channels: ["dragonpass"], cards: ["abc-visa"], ...lounge };
+  }
   if (typeof lounge.searchText === "string") return lounge as Lounge;
   // 严格对应 scripts/update-lounges.py 的 values + extra_search，包括空字段的空格。
   // childrenPolicy / serviceNote 不在原搜索范围内。
@@ -25,7 +36,7 @@ export function withSearchText(lounge: LoungeData): Lounge {
     .filter(Boolean)
     .join(" ");
   if (extraSearch) values.push(extraSearch);
-  return { ...lounge, searchText: values.join(" ").toLowerCase() };
+  return { ...lounge, searchText: values.join(" ").toLowerCase() } as Lounge;
 }
 
 export const filterLabels: Record<FilterKey, string> = {
@@ -87,8 +98,18 @@ export function validateFilters(
   current: Record<FilterKey, string>,
   lounges: Lounge[],
 ): Record<FilterKey, string> {
-  const valid = (key: FilterKey) => new Set(getOptions(key, lounges));
   const next = { ...current };
+  const valid = (key: FilterKey) =>
+    new Set(
+      getOptions(
+        key,
+        lounges.filter(
+          (item) =>
+            (key === "continent" || matchesFilter(item, "continent", next.continent)) &&
+            (key !== "city" || matchesFilter(item, "country", next.country)),
+        ),
+      ),
+    );
   let changed = false;
   const clear = (key: FilterKey) => {
     if (next[key]) {

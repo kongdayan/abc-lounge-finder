@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Fetch, validate, diff, and atomically publish ABC's overseas lounge list from DragonPass."""
+"""Fetch, validate, diff, and atomically publish global lounge entitlements from DragonPass."""
+
 from __future__ import annotations
 
 import argparse
@@ -20,13 +21,44 @@ STATIONS_URL = f"{API_BASE}/findAllCateStation"
 NETWORKS_URL = f"{API_BASE}/findNetworksByPage"
 DETAIL_URL = f"{API_BASE}/detail"
 
-DEFAULT_CATEGORY_TYPE = "SL"
-DEFAULT_PRO_CODE = "SL1184003001"
-DEFAULT_TENANT_CODE = "1184"
-DEFAULT_SOURCE_PAGE = (
-    "https://h5-quanyi.dragonpass.com.cn/#/verification/station"
-    f"?categoryType={DEFAULT_CATEGORY_TYPE}&proCode={DEFAULT_PRO_CODE}&tenantCode={DEFAULT_TENANT_CODE}"
-)
+# 每个权益源独立拉取、缓存与熔断；新增渠道时提供对应适配器。
+SOURCES = [
+    {
+        "id": "abc-visa",
+        "name": "农行 Visa 境外",
+        "tenantCode": "1184",
+        "proCode": "SL1184003001",
+        "categoryType": "SL",
+        "scope": "overseas",
+        "channel": "dragonpass",
+        "card": "abc-visa",
+        "stationLists": ["domesticList", "abroadList"],
+        "minRecords": 800,
+        "minAirports": 400,
+    },
+    {
+        "id": "dragonpass-domestic",
+        "name": "龙腾国内",
+        "tenantCode": "",
+        "proCode": "",
+        "categoryType": "SL",
+        "scope": "domestic",
+        "channel": "dragonpass",
+        "card": None,
+        "stationLists": ["domesticList"],
+        "minRecords": 200,
+        "minAirports": 140,
+    },
+]
+
+
+def source_page(source: dict) -> str:
+    return (
+        "https://h5-quanyi.dragonpass.com.cn/#/verification/station"
+        f"?categoryType={source['categoryType']}&proCode={source['proCode']}"
+        f"&tenantCode={source['tenantCode']}"
+    )
+
 
 FIELDS = [
     "continent",
@@ -97,7 +129,9 @@ def norm_dep(value: str | None) -> str:
     return ",".join(sorted(parts))
 
 
-def post_json(url: str, body: dict[str, object], retries: int = 4, timeout: int = 25) -> dict:
+def post_json(
+    url: str, body: dict[str, object], retries: int = 4, timeout: int = 25
+) -> dict:
     payload = json.dumps(body).encode("utf-8")
     last_error: Exception | None = None
     for attempt in range(retries):
@@ -112,14 +146,18 @@ def post_json(url: str, body: dict[str, object], retries: int = 4, timeout: int 
                 data = json.loads(resp.read().decode("utf-8"))
             if data.get("code") == 0 and data.get("data") is not None:
                 return data["data"]
-            last_error = RuntimeError(f"API error code={data.get('code')} msg={data.get('msg')}")
+            last_error = RuntimeError(
+                f"API error code={data.get('code')} msg={data.get('msg')}"
+            )
         except Exception as exc:
             last_error = exc
         time.sleep(0.5 * (attempt + 1))
     raise RuntimeError(f"Request failed for {url}: {last_error}")
 
 
-def fetch_stations(category_type: str, pro_code: str, tenant_code: str) -> list[dict]:
+def fetch_stations(
+    category_type: str, pro_code: str, tenant_code: str, station_lists: list[str]
+) -> list[dict]:
     data = post_json(
         STATIONS_URL,
         {
@@ -129,7 +167,7 @@ def fetch_stations(category_type: str, pro_code: str, tenant_code: str) -> list[
             "searchKey": "",
         },
     )
-    stations = list(data.get("domesticList") or []) + list(data.get("abroadList") or [])
+    stations = [station for key in station_lists for station in (data.get(key) or [])]
     if not stations:
         raise ValueError("DragonPass findAllCateStation returned 0 stations")
     return stations
@@ -162,11 +200,15 @@ def fetch_station_networks(
     for item in records:
         out.append(
             {
-                "iataCode": clean(station.get("iataCode") or item.get("iataCode")).upper(),
+                "iataCode": clean(
+                    station.get("iataCode") or item.get("iataCode")
+                ).upper(),
                 "country": clean(station.get("country") or item.get("country")),
                 "city": clean(station.get("city") or item.get("cityName")),
                 "stationCode": clean(station.get("stationCode")),
-                "stationName": clean(station.get("stationName") or item.get("stationName")),
+                "stationName": clean(
+                    station.get("stationName") or item.get("stationName")
+                ),
                 "networkCode": clean(item.get("networkCode")),
                 "networkName": clean(item.get("networkName")),
                 "terminalName": clean(item.get("terminalName")),
@@ -182,7 +224,10 @@ def clean_multiline(value: str | None) -> str:
         return ""
     text = re.sub(r"<br\s*/?>", "\n", value, flags=re.I)
     text = re.sub(r"<[^>]+>", "", text)
-    lines = [" ".join(line.replace("\xa0", " ").strip().split()) for line in text.splitlines()]
+    lines = [
+        " ".join(line.replace("\xa0", " ").strip().split())
+        for line in text.splitlines()
+    ]
     return "\n".join(line for line in lines if line)
 
 
@@ -192,24 +237,20 @@ def fetch_detail_info(
     pro_code: str,
     tenant_code: str,
 ) -> tuple[str, dict[str, object]]:
-    try:
-        data = post_json(
-            DETAIL_URL,
-            {
-                "categoryType": category_type,
-                "serviceCode": network_code,
-                "tenantCode": tenant_code,
-                "proCode": pro_code,
-            },
-        )
-    except Exception as exc:
-        print(
-            f"Warning: detail fetch failed for {network_code} ({exc}); using partial data",
-            file=sys.stderr,
-        )
-        return network_code, {}
+    # 详情失败必须中止本次发布，避免空 directions 产生临时 id，导致收藏断链。
+    data = post_json(
+        DETAIL_URL,
+        {
+            "categoryType": category_type,
+            "serviceCode": network_code,
+            "tenantCode": tenant_code,
+            "proCode": pro_code,
+        },
+    )
     ln = data.get("loungeNetwork") or {}
     lounge = ln.get("lounge") or {}
+    if not lounge:
+        raise ValueError(f"Detail response missing lounge data: {network_code}")
     service_items = ln.get("serviceItems") or []
     facilities: list[str] = []
     seen_fac: set[str] = set()
@@ -235,12 +276,14 @@ def build_records(
     pro_code: str,
     tenant_code: str,
     workers: int,
+    scope: str,
     refresh_details: bool = False,
 ) -> list[dict[str, object]]:
     geo_by_code: dict[str, tuple[str, str]] = {}
+    local_rows: dict[tuple, list[dict]] = defaultdict(list)
     continent_by_country: dict[str, str] = dict(FALLBACK_CONTINENT_BY_COUNTRY)
-    local_detail_map: dict[tuple[str, str, str, str, str], list[dict[str, object]]] = defaultdict(
-        list
+    local_detail_map: dict[tuple[str, str, str, str, str], list[dict[str, object]]] = (
+        defaultdict(list)
     )
 
     for row in existing:
@@ -258,6 +301,7 @@ def build_records(
             norm_dep(row.get("departureType")),
             norm(row.get("securityType")),
         )
+        local_rows[key].append(row)
         local_detail_map[key].append(
             {
                 "directions": clean(row.get("directions")),
@@ -266,7 +310,16 @@ def build_records(
                 "childrenPolicy": clean(row.get("childrenPolicy")),
                 "serviceNote": clean_multiline(row.get("serviceNote")),
                 "facilities": list(row.get("facilities") or []),
-                "_hasDetail": "businessHours" in row,
+                "_hasDetail": all(
+                    field in row
+                    for field in (
+                        "businessHours",
+                        "boardingGate",
+                        "childrenPolicy",
+                        "serviceNote",
+                        "facilities",
+                    )
+                ),
             }
         )
 
@@ -280,6 +333,62 @@ def build_records(
         )
         for item in live
     )
+
+    # 旧数据没有 networkCode。同机场同名服务若前 9 字段的完整多重集未变，
+    # 整组复用历史记录，避免猜测服务编号与不同位置指引的对应关系。
+    # 列表发生变化或任一详情缺失时仍按 API 获取整个歧义组。
+    preserved_rows: list[dict] = []
+    skip_codes: set[str] = set()
+    live_groups: dict[tuple, list[dict]] = defaultdict(list)
+    for item in live:
+        key = (
+            item["iataCode"],
+            norm(item["networkName"]),
+            norm(item["terminalName"]),
+            norm_dep(item["departureTypeDesc"]),
+            norm(item["securityTypeName"]),
+        )
+        live_groups[key].append(item)
+    for key, group in live_groups.items():
+        cached = local_rows.get(key, [])
+        if refresh_details or len(group) < 2 or len(group) != len(cached):
+            continue
+        old_signatures = Counter(
+            tuple(
+                row[k]
+                for k in (
+                    "code",
+                    "city",
+                    "airport",
+                    "name",
+                    "terminal",
+                    "departureType",
+                    "securityType",
+                )
+            )
+            for row in cached
+        )
+        new_signatures = Counter(
+            tuple(
+                item[k]
+                for k in (
+                    "iataCode",
+                    "city",
+                    "stationName",
+                    "networkName",
+                    "terminalName",
+                    "departureTypeDesc",
+                    "securityTypeName",
+                )
+            )
+            for item in group
+        )
+        if old_signatures == new_signatures and all(
+            d["_hasDetail"] for d in local_detail_map[key]
+        ):
+            preserved_rows.extend(dict(row) for row in cached)
+            skip_codes.update(item["networkCode"] for item in group)
+    live = [item for item in live if item["networkCode"] not in skip_codes]
 
     cached_details: dict[str, dict[str, object]] = {}
     need_detail: list[str] = []
@@ -307,24 +416,38 @@ def build_records(
         print(f"Fetching detail info for {len(need_detail)} lounges...", flush=True)
         with concurrent.futures.ThreadPoolExecutor(max_workers=workers) as executor:
             futures = [
-                executor.submit(fetch_detail_info, code, category_type, pro_code, tenant_code)
+                executor.submit(
+                    fetch_detail_info, code, category_type, pro_code, tenant_code
+                )
                 for code in need_detail
             ]
-            for done_count, future in enumerate(concurrent.futures.as_completed(futures), 1):
+            for done_count, future in enumerate(
+                concurrent.futures.as_completed(futures), 1
+            ):
                 net_code, detail = future.result()
                 fetched_details[net_code] = detail
                 if done_count % 200 == 0 or done_count == len(need_detail):
-                    print(f"Detail progress: {done_count}/{len(need_detail)}", flush=True)
+                    print(
+                        f"Detail progress: {done_count}/{len(need_detail)}", flush=True
+                    )
 
-    records: list[dict[str, object]] = []
-    seen_ids: set[str] = set()
+    records: list[dict[str, object]] = preserved_rows
+    seen_ids = {row["id"]: [row[field] for field in FIELDS] for row in preserved_rows}
+    # 响应完成顺序不参与碰撞处理，保证重复核心字段也稳定。
+    live.sort(key=lambda item: item["networkCode"])
     for idx, item in enumerate(live, start=1):
         code = item["iataCode"]
         if not re.fullmatch(r"[A-Za-z0-9]{3}", code):
             raise ValueError(f"Record #{idx} has invalid IATA airport code: {code!r}")
 
         city = item["city"]
-        if code in geo_by_code:
+        if scope == "domestic":
+            if city in SPECIAL_CITY_COUNTRY:
+                raise ValueError(
+                    f"Non-mainland station in domestic source: {code}/{city}"
+                )
+            continent, country = "亚洲", "中国"
+        elif code in geo_by_code:
             continent, country = geo_by_code[code]
         elif city in SPECIAL_CITY_COUNTRY:
             continent, country = SPECIAL_CITY_COUNTRY[city]
@@ -361,17 +484,18 @@ def build_records(
         ]
         if any(not v for v in values[:9]):
             missing = [FIELDS[i] for i in range(9) if not values[i]]
-            raise ValueError(f"Record {code}/{item['networkCode']} missing fields: {missing}")
+            raise ValueError(
+                f"Record {code}/{item['networkCode']} missing fields: {missing}"
+            )
 
         # 保持 id 仅由核心 10 字段计算，确保扩展营业时间等字段时不破坏用户的本地收藏
         digest = hashlib.sha256("\x1f".join(values).encode("utf-8")).hexdigest()
         rec_id = digest[:12]
         if rec_id in seen_ids:
-            digest = hashlib.sha256(
-                ("\x1f".join(values) + "\x1f" + item["networkCode"]).encode("utf-8")
-            ).hexdigest()
-            rec_id = digest[:12]
-        seen_ids.add(rec_id)
+            if seen_ids[rec_id] != values:
+                raise ValueError(f"Fingerprint collision: {rec_id}")
+            continue
+        seen_ids[rec_id] = values
 
         record: dict[str, object] = dict(zip(FIELDS, values))
         record["businessHours"] = business_hours
@@ -381,13 +505,19 @@ def build_records(
         record["facilities"] = facilities
         record["id"] = rec_id
         extra_search = " ".join(
-            part for part in [business_hours, boarding_gate, " ".join(facilities)] if part
+            part
+            for part in [business_hours, boarding_gate, " ".join(facilities)]
+            if part
         )
-        record["searchText"] = " ".join(values + ([extra_search] if extra_search else [])).lower()
+        record["searchText"] = " ".join(
+            values + ([extra_search] if extra_search else [])
+        ).lower()
         records.append(record)
 
     if len(records) < MIN_RECORDS:
-        raise ValueError(f"Only {len(records)} records found (< {MIN_RECORDS}); refusing to publish")
+        raise ValueError(
+            f"Only {len(records)} records found (< {MIN_RECORDS}); refusing to publish"
+        )
 
     records.sort(
         key=lambda r: (
@@ -433,7 +563,9 @@ def format_diff_markdown(
             for j, n in enumerate(n_list):
                 if n_used[j]:
                     continue
-                if norm(o["name"]) == norm(n["name"]) and norm(o["terminal"]) == norm(n["terminal"]):
+                if norm(o["name"]) == norm(n["name"]) and norm(o["terminal"]) == norm(
+                    n["terminal"]
+                ):
                     o_used[i] = n_used[j] = True
                     diffs: dict[str, tuple[str, str]] = {}
                     if norm_dep(o["departureType"]) != norm_dep(n["departureType"]):
@@ -481,7 +613,9 @@ def format_diff_markdown(
     pure_removed = [x for x in removed_lounges if x["code"] not in renamed_codes]
 
     def count_closed(rows: list[dict]) -> int:
-        return sum(1 for r in rows if any(k in r["name"] for k in ("暂时关闭", "暂停", "关闭")))
+        return sum(
+            1 for r in rows if any(k in r["name"] for k in ("暂时关闭", "暂停", "关闭"))
+        )
 
     delta = len(new_records) - len(old_records)
     delta_str = f"+{delta}" if delta > 0 else str(delta)
@@ -489,7 +623,7 @@ def format_diff_markdown(
     airport_delta_str = f"+{airport_delta}" if airport_delta > 0 else str(airport_delta)
 
     lines = [
-        "## 农行境外贵宾厅数据周度同步报告",
+        "## 全球机场贵宾厅数据周度同步报告",
         "",
         f"- **数据源**：[龙腾权益网点页]({source_page})",
         f"- **同步时间（UTC）**：`{datetime.now(timezone.utc).strftime('%Y-%m-%d %H:%M:%S')}Z`",
@@ -524,7 +658,9 @@ def format_diff_markdown(
             )
         lines.append("")
 
-    def append_lounge_list(title: str, items: list[dict], prefix: str, limit: int = 80) -> None:
+    def append_lounge_list(
+        title: str, items: list[dict], prefix: str, limit: int = 80
+    ) -> None:
         if not items:
             return
         lines.append(f"### {title}（{len(items)}）")
@@ -542,7 +678,9 @@ def format_diff_markdown(
     append_lounge_list("下线贵宾厅", pure_removed, "-")
 
     if renamed_codes:
-        lines.append(f"### 同机场更名 / 状态标注变化（涉及 {len(renamed_codes)} 座机场）")
+        lines.append(
+            f"### 同机场更名 / 状态标注变化（涉及 {len(renamed_codes)} 座机场）"
+        )
         lines.append("")
         for c in renamed_codes[:40]:
             sample = new_by_code[c][0]
@@ -565,8 +703,17 @@ def format_diff_markdown(
             lines.append(f"- *…其余 {len(modified_lounges) - 50} 条已省略*")
         lines.append("")
 
-    if not (added_codes or removed_codes or pure_added or pure_removed or renamed_codes or modified_lounges):
-        lines.append("本次更新仅涉及位置指引（`directions`）或顺序/格式微调，无贵宾厅增删或属性变更。")
+    if not (
+        added_codes
+        or removed_codes
+        or pure_added
+        or pure_removed
+        or renamed_codes
+        or modified_lounges
+    ):
+        lines.append(
+            "本次更新仅涉及位置指引（`directions`）或顺序/格式微调，无贵宾厅增删或属性变更。"
+        )
         lines.append("")
 
     return "\n".join(lines).strip() + "\n"
@@ -574,7 +721,9 @@ def format_diff_markdown(
 
 def atomic_write(path: Path, payload: str) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
-    with tempfile.NamedTemporaryFile("w", encoding="utf-8", dir=path.parent, delete=False) as tmp:
+    with tempfile.NamedTemporaryFile(
+        "w", encoding="utf-8", dir=path.parent, delete=False
+    ) as tmp:
         tmp.write(payload)
         temporary = Path(tmp.name)
     temporary.replace(path)
@@ -584,9 +733,6 @@ def main() -> int:
     parser = argparse.ArgumentParser(
         description="Update public/lounges.json from DragonPass H5 API."
     )
-    parser.add_argument("--category-type", default=DEFAULT_CATEGORY_TYPE)
-    parser.add_argument("--pro-code", default=DEFAULT_PRO_CODE)
-    parser.add_argument("--tenant-code", default=DEFAULT_TENANT_CODE)
     parser.add_argument("--workers", type=int, default=8)
     parser.add_argument("--max-drop-ratio", type=float, default=DEFAULT_MAX_DROP_RATIO)
     parser.add_argument("--allow-large-drop", action="store_true")
@@ -595,83 +741,186 @@ def main() -> int:
         action="store_true",
         help="Re-fetch /network/detail for all lounges instead of reusing cached detail fields",
     )
-    parser.add_argument("--check", action="store_true", help="Exit 2 if updates are available")
-    parser.add_argument("--diff-out", type=Path, help="Write Markdown diff report to this path")
+    parser.add_argument(
+        "--check", action="store_true", help="Exit 2 if updates are available"
+    )
+    parser.add_argument(
+        "--diff-out", type=Path, help="Write Markdown diff report to this path"
+    )
     args = parser.parse_args()
 
     root = Path(__file__).resolve().parents[1]
     data_path = root / "public/lounges.json"
     metadata_path = root / "public/lounges.meta.json"
-    source_page = (
-        "https://h5-quanyi.dragonpass.com.cn/#/verification/station"
-        f"?categoryType={args.category_type}&proCode={args.pro_code}&tenantCode={args.tenant_code}"
-    )
+    if not 1 <= args.workers <= 12:
+        parser.error("--workers must be between 1 and 12")
+    if not 0 <= args.max_drop_ratio < 1:
+        parser.error("--max-drop-ratio must be between 0 and 1")
 
     existing: list[dict] = (
         json.loads(data_path.read_text(encoding="utf-8")) if data_path.exists() else []
     )
 
-    stations = fetch_stations(args.category_type, args.pro_code, args.tenant_code)
-    live_records: list[dict] = []
-    with concurrent.futures.ThreadPoolExecutor(max_workers=args.workers) as executor:
-        futures = [
-            executor.submit(
-                fetch_station_networks, st, args.category_type, args.pro_code, args.tenant_code
-            )
-            for st in stations
-        ]
-        for future in concurrent.futures.as_completed(futures):
-            live_records.extend(future.result())
-
-    records = build_records(
-        live_records,
-        existing,
-        args.category_type,
-        args.pro_code,
-        args.tenant_code,
-        args.workers,
-        refresh_details=args.refresh_details,
-    )
-
-    if existing and not args.allow_large_drop:
-        drop_ratio = (len(existing) - len(records)) / len(existing)
-        if drop_ratio > args.max_drop_ratio:
+    # 扩容前的数字收藏以旧行号定位；之后同步始终继承 legacyId，不能按新排序重算。
+    legacy_ids = {
+        row["id"]: row.get("legacyId", index + 1)
+        for index, row in enumerate(existing)
+        if "scope" not in row or "legacyId" in row
+    }
+    records_by_id: dict[str, dict] = {}
+    source_stats = []
+    for source in SOURCES:
+        print(f"Syncing {source['name']}...", flush=True)
+        stations = fetch_stations(
+            source["categoryType"],
+            source["proCode"],
+            source["tenantCode"],
+            source["stationLists"],
+        )
+        if len(stations) < source["minAirports"]:
             raise ValueError(
-                f"Record count dropped by {drop_ratio:.1%} ({len(existing)} -> {len(records)}), "
-                f"exceeding safety threshold {args.max_drop_ratio:.0%}. "
-                "Re-run with --allow-large-drop if this drop is expected."
+                f"{source['id']}: only {len(stations)} airports; refusing to publish"
             )
+        live_records: list[dict] = []
+        with concurrent.futures.ThreadPoolExecutor(
+            max_workers=args.workers
+        ) as executor:
+            futures = [
+                executor.submit(
+                    fetch_station_networks,
+                    st,
+                    source["categoryType"],
+                    source["proCode"],
+                    source["tenantCode"],
+                )
+                for st in stations
+            ]
+            for done, future in enumerate(concurrent.futures.as_completed(futures), 1):
+                live_records.extend(future.result())
+                if done % 100 == 0 or done == len(stations):
+                    print(f"Airport progress: {done}/{len(stations)}", flush=True)
+        previous = [
+            r
+            for r in existing
+            if (
+                r.get("scope", "overseas") == source["scope"]
+                and source["channel"] in r.get("channels", ["dragonpass"])
+                and (
+                    source["card"] is None
+                    or source["card"] in r.get("cards", ["abc-visa"])
+                )
+            )
+        ]
+        source_records = build_records(
+            live_records,
+            previous,
+            source["categoryType"],
+            source["proCode"],
+            source["tenantCode"],
+            args.workers,
+            source["scope"],
+            refresh_details=args.refresh_details,
+        )
+        if len(source_records) < source["minRecords"]:
+            raise ValueError(
+                f"{source['id']}: only {len(source_records)} records; refusing to publish"
+            )
+        if previous and not args.allow_large_drop:
+            drop = (len(previous) - len(source_records)) / len(previous)
+            if drop > args.max_drop_ratio:
+                raise ValueError(
+                    f"{source['id']}: record count dropped by {drop:.1%}; "
+                    "use --allow-large-drop only after reviewing upstream changes"
+                )
+        for row in source_records:
+            row.update(
+                scope=source["scope"],
+                channels=[source["channel"]],
+                cards=[source["card"]] if source["card"] else [],
+            )
+            if row["id"] in legacy_ids:
+                row["legacyId"] = legacy_ids[row["id"]]
+            old = records_by_id.get(row["id"])
+            if old:
+                if (
+                    any(old[field] != row[field] for field in FIELDS)
+                    or old["scope"] != row["scope"]
+                ):
+                    raise ValueError(f"Fingerprint collision: {row['id']}")
+                old["channels"] = sorted(set(old["channels"] + row["channels"]))
+                old["cards"] = sorted(set(old["cards"] + row["cards"]))
+            else:
+                records_by_id[row["id"]] = row
+        source_stats.append(
+            {
+                "id": source["id"],
+                "name": source["name"],
+                "scope": source["scope"],
+                "channel": source["channel"],
+                "card": source["card"],
+                "sourcePage": source_page(source),
+                "airports": len({row["code"] for row in source_records}),
+                "records": len(source_records),
+            }
+        )
+        print(
+            f"{source['id']}: {len(source_records)} lounges / {len(stations)} airports",
+            flush=True,
+        )
+    records = sorted(
+        records_by_id.values(),
+        key=lambda r: tuple(
+            r[k]
+            for k in ("continent", "country", "city", "code", "terminal", "name", "id")
+        ),
+    )
+    # 首次升级额外保护全部旧指纹，禁止不兼容快照覆盖现有 989 条境外收藏目标。
+    if existing and not any(row.get("scope") == "domestic" for row in existing):
+        missing = set(legacy_ids) - set(records_by_id)
+        if missing:
+            raise ValueError(
+                f"Upgrade would lose {len(missing)} legacy fingerprints; review before publishing"
+            )
+    airport_count = sum(s["airports"] for s in source_stats)
 
     payload = json.dumps(records, ensure_ascii=False, separators=(",", ":")) + "\n"
     digest = hashlib.sha256(payload.encode("utf-8")).hexdigest()
 
     if data_path.exists() and data_path.read_text(encoding="utf-8") == payload:
-        print(f"No data change: {len(records)} lounges across {len(stations)} airports; sha256={digest}")
+        print(
+            f"No data change: {len(records)} lounges across {airport_count} airports; sha256={digest}"
+        )
         return 0
 
-    diff_md = format_diff_markdown(existing, records, source_page)
+    diff_md = format_diff_markdown(existing, records, source_page(SOURCES[0]))
     if args.diff_out:
         atomic_write(args.diff_out, diff_md)
 
     if args.check:
         print(
             f"Update available: {len(existing)} -> {len(records)} lounges "
-            f"({len(stations)} airports); sha256={digest}"
+            f"({airport_count} airports); sha256={digest}"
         )
         return 2
 
     metadata = {
-        "sourcePage": source_page,
+        "sourcePage": source_page(SOURCES[0]),
+        "sources": source_stats,
         "sourceApi": STATIONS_URL,
         "records": len(records),
         "sha256": digest,
-        "updatedAt": datetime.now(timezone.utc).replace(microsecond=0).isoformat().replace("+00:00", "Z"),
+        "updatedAt": datetime.now(timezone.utc)
+        .replace(microsecond=0)
+        .isoformat()
+        .replace("+00:00", "Z"),
     }
     atomic_write(data_path, payload)
-    atomic_write(metadata_path, json.dumps(metadata, ensure_ascii=False, indent=2) + "\n")
+    atomic_write(
+        metadata_path, json.dumps(metadata, ensure_ascii=False, indent=2) + "\n"
+    )
     print(
         f"Updated {data_path.relative_to(root)} with {len(records)} lounges "
-        f"({len(stations)} airports); sha256={digest}"
+        f"({airport_count} airports); sha256={digest}"
     )
     return 0
 

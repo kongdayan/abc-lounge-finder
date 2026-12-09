@@ -13,6 +13,9 @@ function indexFor(lounges: Lounge[]) {
 
 const tokyo: Lounge = {
   id: "t1",
+  scope: "overseas",
+  channels: ["dragonpass"],
+  cards: ["abc-visa"],
   continent: "亚洲",
   country: "日本",
   city: "东京",
@@ -53,7 +56,7 @@ describe("pinyin index", () => {
   });
 
   it("全部真实数据与原客户端算法逐条一致", () => {
-    const lounges: Lounge[] = loungesData;
+    const lounges = loungesData as Lounge[];
     const generated = buildPinyinIndex(lounges);
     expect(Object.keys(generated)).toHaveLength(lounges.length);
     for (const lounge of lounges) {

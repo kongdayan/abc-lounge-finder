@@ -19,27 +19,7 @@ export function TopBar({
 }: TopBarProps) {
   return (
     <header className="topbar">
-      <div className="topbar-row">
-        <h1>农行贵宾厅查询</h1>
-        <div className="topbar-actions">
-          <Button
-            type="default"
-            size="sm"
-            icon={<BookOpen aria-hidden="true" size={15} />}
-            onClick={onOpenReleaseNotes}
-          >
-            更新日志
-          </Button>
-          <Button
-            type="default"
-            size="sm"
-            icon={<MessageSquare aria-hidden="true" size={15} />}
-            onClick={onOpenFeedback}
-          >
-            意见反馈
-          </Button>
-        </div>
-      </div>
+      <h1>全球机场贵宾厅查询</h1>
       {total > 0 && (
         <p className="topbar-stats" aria-label="数据概览">
           <span>{total} 间贵宾厅</span>
@@ -49,6 +29,26 @@ export function TopBar({
           <span>{cities} 座城市</span>
         </p>
       )}
+      <div className="topbar-actions">
+        <Button
+          type="default"
+          size="sm"
+          icon={<BookOpen aria-hidden="true" size={15} />}
+          aria-label="更新日志"
+          onClick={onOpenReleaseNotes}
+        >
+          <span className="topbar-action-label">更新日志</span>
+        </Button>
+        <Button
+          type="default"
+          size="sm"
+          icon={<MessageSquare aria-hidden="true" size={15} />}
+          aria-label="意见反馈"
+          onClick={onOpenFeedback}
+        >
+          <span className="topbar-action-label">意见反馈</span>
+        </Button>
+      </div>
     </header>
   );
 }

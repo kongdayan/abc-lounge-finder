@@ -1,6 +1,7 @@
 import { memo } from "react";
 import { ChevronDown, Clock, Heart, Signpost } from "lucide-react";
 import { Button, Card, Collapse, Tag } from "@abc-lounge/ui";
+import { cardPrograms, channels } from "../data/programs";
 import type { Lounge } from "../types";
 import { getCardFacilities, isOpen24hCared, type ServiceFilterKey } from "../lib/facilities";
 import { FacilityIconBadge } from "./FacilityIcons";
@@ -93,6 +94,23 @@ export const LoungeCard = memo(function LoungeCard({
             extra: (
               <div className="result-card-actions">
                 <div className="card-tags">
+                  {lounge.channels.map((id) => (
+                    <Tag key={id} className="program-tag" title={`来源渠道：${channels[id].name}`}>
+                      {channels[id].name}
+                    </Tag>
+                  ))}
+                  {cardPrograms
+                    .filter((card) => lounge.cards.includes(card.id))
+                    .map((card) => (
+                      <Tag
+                        key={card.id}
+                        color="brand"
+                        className="program-tag"
+                        title={card.description}
+                      >
+                        {card.name}
+                      </Tag>
+                    ))}
                   <Tag className="security-tag">{lounge.securityType}</Tag>
                   {isTemporarilyClosed && (
                     <Tag color="danger" className="closed-tag">

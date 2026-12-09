@@ -1,19 +1,28 @@
 import { useCallback, useDeferredValue, useEffect, useMemo, useState } from "react";
-import type { FilterKey, Lounge, LoungesMeta } from "./types";
+import type { FilterKey, Lounge, LoungesMeta, ProgramFilters } from "./types";
 import { PAGE_SIZE } from "./lib/constants";
 import {
   emptyFilters,
   filterKeys,
   getOptions,
   matchesFilter,
+  matchesProgram,
+  emptyPrograms,
   selectKeys,
   validateFilters,
   withSearchText,
   type LoungeData,
 } from "./lib/filters";
-import { loadFavorites, loadLegacyNumericIds, saveFavorites, toggleInSet } from "./lib/favorites";
+import {
+  loadFavorites,
+  loadLegacyNumericIds,
+  migrateLegacyFavorites,
+  saveFavorites,
+  toggleInSet,
+} from "./lib/favorites";
 import { loadCaredServices, saveCaredServices, type ServiceFilterKey } from "./lib/facilities";
 import { loadPinyinIndex, matchPinyin, type PinyinIndex } from "./lib/pinyin-index";
+import { saveCardPreference } from "./lib/card-preference";
 import { readInitialState, writeStateToUrl } from "./lib/url-state";
 import { FeedbackDialog } from "./components/FeedbackDialog";
 import { Footer } from "./components/Footer";
@@ -24,21 +33,6 @@ import { TopBar } from "./components/TopBar";
 
 type DialogName = "none" | "feedback" | "releases";
 
-/** 旧版数字收藏（id 即行号）迁移为内容指纹，必须在行序尚未变化的当前数据上映射 */
-function migrateLegacyFavorites(
-  items: Lounge[],
-  current: Set<string>,
-  legacy: readonly number[],
-): Set<string> {
-  if (legacy.length === 0) return current;
-  const next = new Set(current);
-  legacy.forEach((rowNumber) => {
-    const item = items[rowNumber - 1];
-    if (item) next.add(item.id);
-  });
-  return next;
-}
-
 export function App() {
   const [initial] = useState(readInitialState);
   const [lounges, setLounges] = useState<Lounge[]>([]);
@@ -48,7 +42,10 @@ export function App() {
   const [reloadKey, setReloadKey] = useState(0);
   const [query, setQuery] = useState(initial.query);
   const deferredQuery = useDeferredValue(query);
-  const [filters, setFilters] = useState<Record<FilterKey, string>>(initial.filters);
+  const [{ filters, programs }, setSelection] = useState({
+    filters: initial.filters,
+    programs: initial.programs,
+  });
   const [selectedServices, setSelectedServices] =
     useState<Set<ServiceFilterKey>>(loadCaredServices);
   const [favoritesOnly, setFavoritesOnly] = useState(false);
@@ -79,11 +76,19 @@ export function App() {
       ])
         .then(([data, metaInfo]) => {
           if (controller.cancelled) return;
-          const items = data.map(withSearchText);
+          const items = data.map((row, index) =>
+            withSearchText(row.scope ? row : { ...row, legacyId: index + 1 }),
+          );
           setLounges(items);
           setMeta(metaInfo);
           setFavoriteIds((current) => migrateLegacyFavorites(items, current, legacyFavoriteIds));
-          setFilters((current) => validateFilters(current, items));
+          setSelection((current) => ({
+            ...current,
+            filters: validateFilters(
+              current.filters,
+              items.filter((item) => matchesProgram(item, current.programs)),
+            ),
+          }));
           setLoading(false);
         })
         .catch(() => {
@@ -105,16 +110,16 @@ export function App() {
 
   // URL 与查询状态双向同步：筛选/搜索变化写回 URL，便于分享链接
   useEffect(() => {
-    const timer = window.setTimeout(() => writeStateToUrl(query, filters), 150);
+    const timer = window.setTimeout(() => writeStateToUrl(query, filters, programs), 150);
     return () => window.clearTimeout(timer);
-  }, [query, filters]);
+  }, [query, filters, programs]);
 
   // 收藏持久化到本地（个人设备，不随 URL 分享）
   useEffect(() => {
     // 旧版数字收藏需要等数据返回、完成映射后才能覆盖 localStorage。
-    if (loading) return;
+    if (loading || loadError) return;
     saveFavorites(favoriteIds);
-  }, [favoriteIds, loading]);
+  }, [favoriteIds, loading, loadError]);
 
   // 关心服务偏好持久化到本地（仅用于高亮提示，不过滤结果）
   useEffect(() => {
@@ -140,9 +145,15 @@ export function App() {
     };
   }, [loading, loadError, lounges]);
 
+  // 范围/卡种只预筛选一次，查询与级联选项共用同一数据集。
+  const programLounges = useMemo(
+    () => lounges.filter((item) => matchesProgram(item, programs)),
+    [lounges, programs],
+  );
+
   const normalizedQuery = deferredQuery.trim().toLowerCase();
   const filtered = useMemo(() => {
-    return lounges.filter((item) => {
+    return programLounges.filter((item) => {
       const textMatch =
         !normalizedQuery ||
         item.searchText.includes(normalizedQuery) ||
@@ -154,7 +165,7 @@ export function App() {
         filterKeys.every((key) => matchesFilter(item, key, filters[key]))
       );
     });
-  }, [filters, lounges, normalizedQuery, favoritesOnly, favoriteIds, pinyinIndex]);
+  }, [filters, programLounges, normalizedQuery, favoritesOnly, favoriteIds, pinyinIndex]);
 
   const options = useMemo(() => {
     const acc: Record<FilterKey, string[]> = {
@@ -166,18 +177,20 @@ export function App() {
       securityType: [],
     };
     selectKeys.forEach((key) => {
-      const source = lounges.filter((item) =>
+      const source = programLounges.filter((item) =>
         selectKeys.filter((k) => k !== key).every((k) => matchesFilter(item, k, filters[k])),
       );
       acc[key] = getOptions(key, source);
     });
     return acc;
-  }, [filters, lounges]);
+  }, [filters, programLounges]);
 
   const activeFilterCount =
     Object.values(filters).filter((value) => value.trim()).length +
     (query.trim() ? 1 : 0) +
-    (favoritesOnly ? 1 : 0);
+    (favoritesOnly ? 1 : 0) +
+    (programs.scope ? 1 : 0) +
+    (programs.card ? 1 : 0);
   const { countries, cities } = useMemo(
     () => ({
       countries: new Set(lounges.map((item) => item.country)).size,
@@ -194,22 +207,35 @@ export function App() {
   }
 
   function updateFilter(key: FilterKey, value: string) {
-    setFilters((current) => {
-      const next = { ...current, [key]: value };
+    setSelection((current) => {
+      const next = { ...current.filters, [key]: value };
       if (key === "continent") {
         next.country = "";
         next.city = "";
       } else if (key === "country") {
         next.city = "";
       }
-      return next;
+      return { ...current, filters: next };
     });
+    setVisibleCount(PAGE_SIZE);
+  }
+
+  function changePrograms(next: ProgramFilters, key: keyof ProgramFilters) {
+    if (key === "card") saveCardPreference(next.card);
+    setSelection((current) => ({
+      programs: next,
+      filters: validateFilters(
+        current.filters,
+        lounges.filter((item) => matchesProgram(item, next)),
+      ),
+    }));
     setVisibleCount(PAGE_SIZE);
   }
 
   function clearAll() {
     setQuery("");
-    setFilters(emptyFilters);
+    setSelection({ filters: emptyFilters, programs: emptyPrograms });
+    saveCardPreference("");
     setFavoritesOnly(false);
     setVisibleCount(PAGE_SIZE);
   }
@@ -255,6 +281,8 @@ export function App() {
         onOpenFeedback={() => setDialog("feedback")}
       />
       <SearchPanel
+        programs={programs}
+        onProgramsChange={changePrograms}
         query={query}
         onQueryChange={changeQuery}
         filters={filters}

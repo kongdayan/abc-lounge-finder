@@ -6,6 +6,9 @@ import { getOptions, matchesFilter, splitValues, withSearchText } from "./filter
 function make(overrides: Partial<Lounge>): Lounge {
   return {
     id: "id-1",
+    scope: "overseas",
+    channels: ["dragonpass"],
+    cards: ["abc-visa"],
     continent: "亚洲",
     country: "日本",
     city: "东京",
@@ -23,7 +26,7 @@ function make(overrides: Partial<Lounge>): Lounge {
 
 describe("withSearchText", () => {
   it("所有真实数据去掉 searchText 后可精确还原原值，且不修改源对象", () => {
-    const lounges: Lounge[] = loungesData;
+    const lounges = loungesData as Lounge[];
     for (const { searchText, ...data } of lounges) {
       const hydrated = withSearchText(data);
       expect(hydrated.searchText, data.id).toBe(searchText);
@@ -137,5 +140,57 @@ describe("validateFilters", () => {
   it("code 为自由输入，不做校验", () => {
     const filters = { ...emptyFilters, code: "zzz" };
     expect(validateFilters(filters, lounges)).toEqual(filters);
+  });
+});
+
+import { matchesProgram } from "./filters";
+
+describe("scope and card filtering", () => {
+  const rows = [
+    make({ id: "visa", country: "中国-香港", city: "香港", code: "HKG" }),
+    make({
+      id: "domestic",
+      scope: "domestic",
+      country: "中国",
+      city: "北京",
+      code: "PEK",
+      cards: [],
+    }),
+    make({ id: "other", cards: [] }),
+  ];
+  it("全部卡种包含无卡种绑定的数据，农行 Visa 只匹配明确权益", () => {
+    expect(rows.filter((row) => matchesProgram(row, { scope: "", card: "" }))).toHaveLength(3);
+    const visa = rows.filter((row) => matchesProgram(row, { scope: "", card: "abc-visa" }));
+    expect(visa.map((row) => row.id)).toEqual(["visa"]);
+    expect(getOptions("country", visa)).toEqual(["中国-香港"]);
+    expect(getOptions("city", visa)).toEqual(["香港"]);
+  });
+  it("范围与卡种取交集，国内不包含港澳台", () => {
+    expect(
+      rows
+        .filter((row) => matchesProgram(row, { scope: "domestic", card: "" }))
+        .map((row) => row.code),
+    ).toEqual(["PEK"]);
+    expect(
+      rows.filter((row) => matchesProgram(row, { scope: "domestic", card: "abc-visa" })),
+    ).toEqual([]);
+  });
+  it("卡种变化后清除无效地理项，级联保持一致", () => {
+    const visa = rows.filter((row) => matchesProgram(row, { scope: "", card: "abc-visa" }));
+    expect(validateFilters({ ...emptyFilters, country: "中国", city: "北京" }, visa)).toEqual(
+      emptyFilters,
+    );
+    expect(
+      validateFilters({ ...emptyFilters, country: "中国-香港", city: "东京" }, rows).city,
+    ).toBe("");
+  });
+  it("加载旧 SW 缓存时补全原境外权益字段且保持指纹", () => {
+    const { scope: _scope, channels: _channels, cards: _cards, ...legacy } = make({});
+    expect(withSearchText(legacy)).toMatchObject({
+      id: legacy.id,
+      scope: "overseas",
+      channels: ["dragonpass"],
+      cards: ["abc-visa"],
+    });
   });
 });
