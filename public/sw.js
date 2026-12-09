@@ -6,6 +6,8 @@
  *  - 其余同源静态资源（js/css/svg/png）：cache-first + 后台静默更新
  */
 const CACHE = "abc-lounge-v5";
+const LEGACY_HOSTS = new Set(["abc-lounge-finder.pages.dev"]);
+const IS_LEGACY_HOST = LEGACY_HOSTS.has(self.location.hostname);
 const PRECACHE_URLS = [
   "/",
   "/manifest.webmanifest",
@@ -15,6 +17,10 @@ const PRECACHE_URLS = [
 ];
 
 self.addEventListener("install", (event) => {
+  if (IS_LEGACY_HOST) {
+    event.waitUntil(self.skipWaiting());
+    return;
+  }
   event.waitUntil(
     caches
       .open(CACHE)
@@ -24,6 +30,15 @@ self.addEventListener("install", (event) => {
 });
 
 self.addEventListener("activate", (event) => {
+  if (IS_LEGACY_HOST) {
+    event.waitUntil(
+      caches
+        .keys()
+        .then((keys) => Promise.all(keys.map((key) => caches.delete(key))))
+        .then(() => self.registration.unregister()),
+    );
+    return;
+  }
   event.waitUntil(
     caches
       .keys()
@@ -90,6 +105,7 @@ async function cacheFirst(request) {
 }
 
 self.addEventListener("fetch", (event) => {
+  if (IS_LEGACY_HOST) return;
   const { request } = event;
   if (request.method !== "GET") return;
 
