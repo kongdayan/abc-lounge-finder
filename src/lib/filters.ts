@@ -2,6 +2,32 @@ import type { FilterKey, Lounge } from "../types";
 
 const zhCollator = new Intl.Collator("zh-Hans-CN");
 
+/** public 源数据保留 searchText；构建产物可省略，加载时仅补全一次。 */
+export type LoungeData = Omit<Lounge, "searchText"> & { searchText?: string };
+
+export function withSearchText(lounge: LoungeData): Lounge {
+  if (typeof lounge.searchText === "string") return lounge as Lounge;
+  // 严格对应 scripts/update-lounges.py 的 values + extra_search，包括空字段的空格。
+  // childrenPolicy / serviceNote 不在原搜索范围内。
+  const values = [
+    lounge.continent,
+    lounge.country,
+    lounge.city,
+    lounge.airport,
+    lounge.code,
+    lounge.name,
+    lounge.terminal,
+    lounge.departureType,
+    lounge.securityType,
+    lounge.directions,
+  ];
+  const extraSearch = [lounge.businessHours, lounge.boardingGate, lounge.facilities?.join(" ")]
+    .filter(Boolean)
+    .join(" ");
+  if (extraSearch) values.push(extraSearch);
+  return { ...lounge, searchText: values.join(" ").toLowerCase() };
+}
+
 export const filterLabels: Record<FilterKey, string> = {
   continent: "区域",
   country: "国家/地区",

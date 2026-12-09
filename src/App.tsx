@@ -8,10 +8,12 @@ import {
   matchesFilter,
   selectKeys,
   validateFilters,
+  withSearchText,
+  type LoungeData,
 } from "./lib/filters";
 import { loadFavorites, loadLegacyNumericIds, saveFavorites, toggleInSet } from "./lib/favorites";
 import { loadCaredServices, saveCaredServices, type ServiceFilterKey } from "./lib/facilities";
-import { buildPinyinIndex, matchPinyin, type PinyinIndex } from "./lib/pinyin-index";
+import { loadPinyinIndex, matchPinyin, type PinyinIndex } from "./lib/pinyin-index";
 import { readInitialState, writeStateToUrl } from "./lib/url-state";
 import { FeedbackDialog } from "./components/FeedbackDialog";
 import { Footer } from "./components/Footer";
@@ -67,7 +69,7 @@ export function App() {
         fetch(`${base}lounges.json`, { mode: "cors", credentials: "same-origin" }).then(
           (response) => {
             if (!response.ok) throw new Error(`HTTP ${response.status}`);
-            return response.json() as Promise<Lounge[]>;
+            return response.json() as Promise<LoungeData[]>;
           },
         ),
         // 元信息只用于展示数据时效，拉取失败不影响主流程
@@ -75,8 +77,9 @@ export function App() {
           .then((response) => (response.ok ? (response.json() as Promise<LoungesMeta>) : null))
           .catch(() => null),
       ])
-        .then(([items, metaInfo]) => {
+        .then(([data, metaInfo]) => {
           if (controller.cancelled) return;
+          const items = data.map(withSearchText);
           setLounges(items);
           setMeta(metaInfo);
           setFavoriteIds((current) => migrateLegacyFavorites(items, current, legacyFavoriteIds));
@@ -118,17 +121,17 @@ export function App() {
     saveCaredServices(selectedServices);
   }, [selectedServices]);
 
-  // 数据就绪后后台异步构建拼音索引（动态分包，不影响首屏；失败则静默降级）
+  // 数据就绪后后台异步读取预生成索引，不阻塞首屏；失败则静默降级。
   useEffect(() => {
     if (loading || loadError || lounges.length === 0) return;
     let cancelled = false;
     const timer = window.setTimeout(() => {
-      buildPinyinIndex(lounges)
+      loadPinyinIndex(import.meta.env.BASE_URL)
         .then((index) => {
           if (!cancelled) setPinyinIndex(index);
         })
         .catch(() => {
-          // 拼音仅为搜索增强，构建失败时保持原有中英文搜索能力
+          // 拼音仅为搜索增强，加载失败时保持原有中英文搜索能力
         });
     }, 300);
     return () => {

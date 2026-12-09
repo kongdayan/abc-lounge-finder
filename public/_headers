@@ -12,3 +12,6 @@
 
 /lounges.meta.json
   Cache-Control: no-cache
+
+/pinyin-index.json
+  Cache-Control: no-cache

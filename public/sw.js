@@ -1,12 +1,18 @@
 /* 农行贵宾厅查询 Service Worker
  * 策略：
  *  - 安装时预缓存首页、manifest、贵宾厅数据与元信息，确保首次访问后即可离线使用（含 iOS PWA）
- *  - 页面导航与贵宾厅数据/元信息：stale-while-revalidate，立即返回缓存并在后台更新
+ *  - 页面导航、贵宾厅数据/元信息与拼音索引：stale-while-revalidate，立即返回缓存并在后台更新
  *  - 未缓存的导航/数据走网络，离线导航回退到预缓存首页
  *  - 其余同源静态资源（js/css/svg/png）：cache-first + 后台静默更新
  */
-const CACHE = "abc-lounge-v4";
-const PRECACHE_URLS = ["/", "/manifest.webmanifest", "/lounges.json", "/lounges.meta.json"];
+const CACHE = "abc-lounge-v5";
+const PRECACHE_URLS = [
+  "/",
+  "/manifest.webmanifest",
+  "/lounges.json",
+  "/lounges.meta.json",
+  "/pinyin-index.json",
+];
 
 self.addEventListener("install", (event) => {
   event.waitUntil(
@@ -96,7 +102,11 @@ self.addEventListener("fetch", (event) => {
     return;
   }
 
-  if (url.pathname === "/lounges.json" || url.pathname === "/lounges.meta.json") {
+  if (
+    url.pathname === "/lounges.json" ||
+    url.pathname === "/lounges.meta.json" ||
+    url.pathname === "/pinyin-index.json"
+  ) {
     event.respondWith(staleWhileRevalidate(event));
     return;
   }

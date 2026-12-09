@@ -46,7 +46,7 @@ src/lib/
   filters.ts                筛选标签/级联/匹配/失效值校验逻辑
   url-state.ts              URL 与查询状态双向同步
   favorites.ts              收藏持久化（内容指纹 id + 旧数字 id 迁移）
-  pinyin-index.ts           拼音索引构建与匹配（动态加载 pinyin-pro）
+  pinyin-index.ts           预生成拼音索引的异步加载与匹配（浏览器不加载拼音库）
   github.ts                 GitHub Releases 拉取 + 缓存
   constants.ts              PAGE_SIZE / 邮箱 / 仓库名等常量
 functions/api/
@@ -54,7 +54,8 @@ functions/api/
 scripts/
   update-lounges.py         龙腾接口数据同步、增量详情拉取、安全熔断与 Markdown 对比报告
   validate-data.mjs         数据完整性与哈希校验
-  generate-static.mjs       构建后生成 dist/lounges.html、dist/sitemap.xml 与 dist/sw.js 预缓存清单
+  generate-static.mjs       构建后生成精简数据、拼音索引、静态列表、站点地图与 SW 预缓存清单
+  pinyin-builder.mjs        构建/开发期共享拼音索引生成器（pinyin-pro 仅为开发依赖）
 ```
 
 ## 数据与自动同步
@@ -161,11 +162,13 @@ npm run build
 ## SEO / iOS 兼容 / 离线（PWA）
 
 - 构建时由 `scripts/generate-static.mjs` 自动生成与注入：
+  - `dist/lounges.json`：省略冗余 `searchText`，客户端加载时按同步脚本的原规则补全一次；`public/lounges.json` 与元信息保持原样，兼容每周校验和同步工作流
+  - `dist/pinyin-index.json`：按原字段和转换规则预生成的紧凑拼音索引，异步加载且安装 SW 时预缓存；`npm run dev` 通过 Vite 中间件按需内存生成，数据变化后重新生成
   - `dist/lounges.html`：全量贵宾厅静态列表页，供搜索引擎收录与无 JS 环境浏览
   - `dist/sitemap.xml`：站点地图（主域名 `https://lounge.anserlabs.com`）
-  - `dist/sw.js`：自动扫描并注入本次构建的 `dist/assets/*.{js,css}` 到 `PRECACHE_URLS`，同时生成动态 `CACHE` 版本号，实现**首次访问后即可完整离线查询**
+  - `dist/sw.js`：自动扫描并注入本次构建的 `dist/assets/*.{js,css}` 到 `PRECACHE_URLS`，同时根据资源清单与数据内容生成动态 `CACHE` 版本号，实现**首次访问后即可完整离线查询**（含拼音搜索）
 - iOS 适配：`viewport-fit=cover`、`env(safe-area-inset-*)` 刘海屏/底部横条安全区、Apple PWA Meta、移动端输入框 `16px` 防自动缩放
-- `public/_headers` 提供 CSP 安全头，并对 `/sw.js`、`/lounges.json`、`/lounges.meta.json` 设置 `Cache-Control: no-cache`，确保恢复联网后自动更新至最新版本
+- `public/_headers` 提供 CSP 安全头，并对 `/sw.js`、`/lounges.json`、`/lounges.meta.json`、`/pinyin-index.json` 设置 `Cache-Control: no-cache`，确保恢复联网后自动更新至最新版本
 
 ## License
 

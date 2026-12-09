@@ -1,4 +1,6 @@
 // 构建后运行：读取 public/lounges.json，生成
+//   dist/lounges.json  —— 剔除冗余 searchText 的紧凑数据（不修改 public 源数据）
+//   dist/pinyin-index.json —— 预生成拼音索引，浏览器无需加载拼音库或计算
 //   dist/lounges.html  —— 全量贵宾厅静态列表（供搜索引擎收录 / 无 JS 环境浏览）
 //   dist/sitemap.xml   —— 站点地图
 //   dist/sw.js         —— 注入本次构建的 JS/CSS 预缓存清单，实现首次访问即完整离线可用
@@ -6,12 +8,16 @@ import { createHash } from "node:crypto";
 import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { buildPinyinIndex } from "./pinyin-builder.mjs";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const dist = join(root, "dist");
 const origin = "https://lounge.anserlabs.com";
 
 const lounges = JSON.parse(readFileSync(join(root, "public/lounges.json"), "utf8"));
+const compactLounges = lounges.map(({ searchText: _searchText, ...lounge }) => lounge);
+writeFileSync(join(dist, "lounges.json"), JSON.stringify(compactLounges));
+writeFileSync(join(dist, "pinyin-index.json"), JSON.stringify(buildPinyinIndex(lounges)));
 
 function escapeHtml(value) {
   return String(value ?? "")
@@ -195,12 +201,18 @@ const precacheUrls = [
   "/favicon.svg",
   "/lounges.json",
   "/lounges.meta.json",
+  "/pinyin-index.json",
   ...assetUrls,
 ];
 
 const swPath = join(dist, "sw.js");
 if (existsSync(swPath)) {
-  const buildHash = createHash("sha256").update(precacheUrls.join("|")).digest("hex").slice(0, 8);
+  // 数据每周更新时，即使 JS/CSS 文件名不变，也必须触发新 SW 安装与完整预缓存。
+  const hash = createHash("sha256").update(precacheUrls.join("|"));
+  for (const file of ["lounges.json", "lounges.meta.json", "pinyin-index.json"]) {
+    hash.update(readFileSync(join(dist, file)));
+  }
+  const buildHash = hash.digest("hex").slice(0, 8);
   const swSource = readFileSync(swPath, "utf8")
     .replace(/const CACHE = "[^"]+";/, `const CACHE = "abc-lounge-${buildHash}";`)
     .replace(
@@ -211,5 +223,5 @@ if (existsSync(swPath)) {
 }
 
 console.log(
-  `[generate-static] wrote dist/lounges.html (${lounges.length} lounges, ${(html.length / 1024).toFixed(0)}KB), dist/sitemap.xml, and injected ${assetUrls.length} precache assets into dist/sw.js`,
+  `[generate-static] wrote compact dist/lounges.json, dist/pinyin-index.json, dist/lounges.html (${lounges.length} lounges, ${(html.length / 1024).toFixed(0)}KB), dist/sitemap.xml, and injected ${assetUrls.length} precache assets into dist/sw.js`,
 );
