@@ -987,7 +987,9 @@ mark {
 
   .results {
     height: auto;
-    overflow: auto;
+    overflow: visible;
+    overscroll-behavior-y: auto;
+    -webkit-overflow-scrolling: auto;
   }
 }
 
